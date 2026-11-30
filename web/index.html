@@ -396,6 +396,25 @@
   body[data-state="complete"] .botstate span::after, body[data-state="ended"] .botstate span::after { content: "Call ended"; }
   .holo .robot, .holo .botbox .robot { max-height: none; }
   .holo .tag { position: relative; z-index: 3; margin-bottom: 30px; text-shadow: 0 0 8px #050a1c, 0 0 3px #050a1c; }      /* she floats upwards: keep her clear of the title */
+  /* ---- moments in a call: welcome, detail saved, all done ---- */
+  .holo { position: relative; }
+  .botfx { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 4; }
+  .botfx > * { position: absolute; }
+  .b-ring { left: 50%; top: 46%; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; border: 3px solid var(--c, #8fe9ff); box-shadow: 0 0 24px var(--c, #8fe9ff); opacity: 0; animation: b-ring 1.3s ease-out forwards; }
+  @keyframes b-ring { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(4); } }
+  .b-hello { left: 50%; top: 27%; transform: translateX(-50%); white-space: nowrap; padding: 8px 18px; border-radius: 999px; font-weight: 750; font-size: .9rem; color: #03122b;
+             background: linear-gradient(135deg, #c9f6ff, #5cc8ff); box-shadow: 0 0 22px -4px #3cc8ff; animation: b-hello 2.6s ease both; }
+  @keyframes b-hello { 0% { opacity: 0; margin-top: 18px; } 14%, 80% { opacity: 1; margin-top: 0; } 100% { opacity: 0; margin-top: -14px; } }
+  .b-toasts { left: 0; right: 0; bottom: 1%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .b-toast { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; white-space: nowrap; font-size: .8rem; font-weight: 650; color: #eafff6;
+             background: rgba(7,40,42,.92); border: 1px solid rgba(85,240,180,.75); box-shadow: 0 0 18px -6px #55f0b4; animation: b-toast 3.2s cubic-bezier(.2,.9,.3,1.2) both; }
+  .b-toast b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #55f0b4; color: #04261a; font-size: .75rem; }
+  @keyframes b-toast { 0% { opacity: 0; transform: translateY(16px) scale(.85); } 10%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-18px); } }
+  .b-spark { left: 50%; top: 62%; width: 8px; height: 8px; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c); opacity: 0; animation: b-spark 1.8s cubic-bezier(.15,.7,.4,1) forwards; }
+  @keyframes b-spark { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(420deg); } }
+  .b-done { left: 50%; top: 40%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; display: grid; place-items: center; font-size: 3rem; font-weight: 800; color: #04261a;
+            background: radial-gradient(circle at 35% 30%, #b8ffe0, #35d99b); box-shadow: 0 0 40px 0 #35d99b; animation: b-done 3s cubic-bezier(.2,.9,.3,1.3) both; }
+  @keyframes b-done { 0% { opacity: 0; transform: scale(.2); } 16%, 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.2); } }
 </style>
 </head>
 <body data-state="idle">
@@ -613,6 +632,7 @@ function applyForm(vals, changed, fl, conf) {
     w.classList.remove("flash"); void w.offsetWidth; w.classList.add("flash");
   }
   refresh();
+  window.dispatchEvent(new CustomEvent("ria:form", { detail: { changed: changed || [], values } }));      // for the robot panel
 }
 $("submitBtn").onclick = async () => {
   $("submitBtn").disabled = true;
@@ -1010,6 +1030,66 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
     });
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { box.style.removeProperty("--ry"); box.style.removeProperty("--rx"); });
+})();
+</script>
+<script>
+/* robot panel moments (looks only; nothing to do with the call or the sound) */
+(() => {
+  const holo = document.querySelector(".holo");
+  if (!holo) return;
+  const layer = document.createElement("div"); layer.className = "botfx";
+  const toasts = document.createElement("div"); toasts.className = "b-toasts"; layer.appendChild(toasts); holo.appendChild(layer);
+  const NAMES = { full_name: "Name", phone: "Mobile number", preferred_callback_time: "Callback time", consent_to_contact: "Callback permission",
+                  "detail:loan_type": "Loan type", "detail:loan_amount": "Loan amount", "detail:loan_purpose": "Loan purpose", "detail:employment_type": "Work type",
+                  "detail:monthly_income": "Monthly income", "detail:business_vintage": "Business years", "detail:time_with_current_employer": "Job duration",
+                  "detail:city": "City", "detail:business_city": "Business city", "detail:existing_loans": "Running loans", "detail:existing_emi": "Current EMI" };
+  let seen = {}, last = {}, state = document.body.dataset.state;
+  const add = (cls, ms, parent) => { const el = document.createElement("div"); el.className = cls; (parent || layer).appendChild(el); setTimeout(() => el.remove(), ms); return el; };
+  const ring = (colour, wait) => setTimeout(() => add("b-ring", 1400).style.setProperty("--c", colour), wait);
+
+  addEventListener("ria:form", e => {
+    last = e.detail.values || {};
+    let n = 0;
+    for (const key of e.detail.changed) {
+      const label = NAMES[key];
+      if (!label) continue;
+      const value = String(key.startsWith("detail:") ? (last.details || {})[key.slice(7)] ?? "" : last[key] ?? "");
+      if (!value || value === "not shared" || seen[key] === value) continue;
+      const word = key in seen ? "updated" : "saved";
+      seen[key] = value;
+      setTimeout(() => {
+        while (toasts.children.length > 2) toasts.firstChild.remove();
+        const t = add("b-toast", 3300, toasts), tick = document.createElement("b");
+        tick.textContent = "\u2713"; t.append(tick, document.createTextNode(label + " " + word));
+      }, 350 * n++);
+    }
+  });
+
+  function welcome() {
+    seen = {}; last = {}; toasts.replaceChildren();
+    ring("#8fe9ff", 0); ring("#8fe9ff", 300); ring("#8fe9ff", 600);
+    add("b-hello", 2700).textContent = "Namaste! \ud83d\ude4f";
+  }
+  function celebrate() {
+    add("b-done", 3100).textContent = "\u2713";
+    ring("#55f0b4", 0); ring("#55f0b4", 350);
+    const colours = ["#55f0b4", "#8fe9ff", "#ffd27a", "#ffffff", "#6f9bff"];
+    for (let i = 0; i < 46; i++) {
+      const p = add("b-spark", 2400), a = -Math.PI * (0.08 + 0.84 * Math.random()), far = 90 + Math.random() * 150;
+      p.style.setProperty("--c", colours[i % colours.length]);
+      p.style.setProperty("--dx", (Math.cos(a) * far).toFixed(0) + "px");
+      p.style.setProperty("--dy", (Math.sin(a) * far + 40 * Math.random()).toFixed(0) + "px");
+      p.style.animationDelay = (Math.random() * 0.35).toFixed(2) + "s";
+    }
+  }
+  new MutationObserver(() => {
+    const now = document.body.dataset.state;
+    if (now === state) return;
+    if (now === "connecting") welcome();
+    /* only when a callback was agreed: never after "do not call me" */
+    if (now === "complete" && last.consent_to_contact === "yes") celebrate();
+    state = now;
+  }).observe(document.body, { attributes: true, attributeFilter: ["data-state"] });
 })();
 </script>
 </body>
