@@ -78,10 +78,21 @@ def heard_as(text: str) -> tuple:
     return None, False
 
 
+_COUNTED = r"baje|bajay|bajkar|lakh|laakh|hazaar|hazar|hajar|sau|saal|sal|mahine|mahina|din|ghante|ghanta|rupaye|rupye|rupaya|rupees|rupe|percent|number"
+_DIGIT_WORDS = r"shunya|shoony|sunya|zero|ek|do|teen|char|chaar|paanch|panch|saat|aath|nau"
+
+
+def _without_six(text: str) -> str:
+    """"subah chhe baje", "chhe lakh", "paanch chhe saal": that "chhe" is the number six, not the Gujarati / Marwari "is"."""
+    out = re.sub(rf"(?i)\bchh?e\b(?=\s+(?:(?:{_COUNTED})\b|(?:{_DIGIT_WORDS}|chhe)\b))", "six", text)
+    return re.sub(rf"(?i)\b({_DIGIT_WORDS}|subah|shaam|sham|raat|dopahar|savere)(\s+)chh?e\b", r"\1\2six", out)
+
+
 def detect(text: str):
     """'hi' | 'en' | 'gu' | 'mwr', or None when the sentence is too short / ambiguous to change the call's language."""
     if not text:
         return None
+    text = _without_six(text)
     if _GU_SCRIPT.search(text):
         return "gu"
     w = _words(text)
@@ -128,6 +139,7 @@ _SWITCH = [
 
 def is_strong(text: str, code: str) -> bool:
     """Enough evidence to change the call's language on the very first sentence (otherwise two sentences in a row are needed)."""
+    text = _without_six(text)
     bent, sure = heard_as(text)
     if bent == code and sure:
         return True

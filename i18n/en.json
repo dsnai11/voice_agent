@@ -424,5 +424,9 @@
  "जी बिल्कुल, कौन सा लोन रखना है, बता दीजिए।": "Sure, which loan should I keep?",
  "जी बिल्कुल, लोन किस काम के लिए है, बता दीजिए।": "Sure, please tell me what the loan is for.",
  "जी बिल्कुल, अपना सही नाम बता दीजिए।": "Sure, please tell me your correct name.",
- "जी बिल्कुल, नया मोबाइल नंबर धीरे-धीरे बोलिए।": "Sure, please say the new mobile number slowly."
+ "जी बिल्कुल, नया मोबाइल नंबर धीरे-धीरे बोलिए।": "Sure, please say the new mobile number slowly.",
+ "जो लोन अभी चल रहा है, वो लगभग कितने रुपये का है?": "About how much is the loan that is running now?",
+ "आप बस रकम बोल दीजिए, जैसे दो लाख।": "Just say the amount, like two lakh.",
+ "ठीक है जी, मैंने नोट कर लिया कि आपका एक लोन अभी चल रहा है।": "Okay, I have noted that you have a loan running.",
+ "ठीक है जी, मैंने नोट कर लिया कि अभी कोई लोन नहीं चल रहा है।": "Okay, I have noted that no loan is running now."
 }

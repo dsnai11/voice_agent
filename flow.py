@@ -63,9 +63,10 @@ FILLER_WORDS = {"hmm", "hm", "hmmm", "umm", "um", "uh", "uhh", "aa", "aaa", "ah"
 OFF_LINE = "जी, मैं सिर्फ़ लक्ष्मी इंडिया फाइनेंस और लोन-बैंकिंग से जुड़ी बातें करती हूँ। इससे जुड़ा कोई काम हो तो बताइए, मैं ज़रूर मदद करूँगी। बाकी बातों के लिए आप हमारे कस्टमर हेल्पलाइन नंबर एक आठ शून्य शून्य, एक दो एक, सात सात चार सात पर बात कर सकते हैं।"
 UNSURE = "इसके बारे में मुझे अभी पक्का नहीं पता, मैं इसे टीम से कन्फ़र्म करवा दूँगी।"
 
-SLOTS = ["full_name", "loan_type", "loan_amount", "loan_purpose", "employment", "monthly_income", "work_tenure", "city", "existing_loans", "existing_emi", "phone", "consent", "callback_time"]
+SLOTS = ["full_name", "loan_type", "loan_amount", "loan_purpose", "employment", "monthly_income", "work_tenure", "city", "existing_loans", "existing_loan_amount", "existing_emi", "phone", "consent", "callback_time"]
 
 QUESTIONS = {
+    "existing_loan_amount": ["जो लोन अभी चल रहा है, वो लगभग कितने रुपये का है?"],
     "loan_purpose": ["ये लोन किस काम के लिए चाहिए?", "लोन किस ज़रूरत के लिए ले रहे हैं आप?"],
     "existing_emi": ["सब ईएमआई मिलाकर महीने की कितनी जाती है, लगभग?", "महीने में कुल कितनी ईएमआई भरते हैं आप, लगभग?"],
     "full_name": ["कृपया अपना पूरा नाम बताइए।"],
@@ -98,7 +99,7 @@ ALT_REPLIES = {
     ("low_salary", "pensioner"): "जी, पेंशनर की इनकम पेंशन और बैंक स्टेटमेंट से देखी जाती है, और सही रकम टीम चेक करके बताएगी।",
     ("new_job", "self-employed"): "जी, बिज़नेस वालों के लिए आमतौर पर कम से कम दो साल का बिज़नेस देखा जाता है।",
 }
-EXAMPLES = {"work_tenure": "आप बस बोल दीजिए, जैसे दो साल या छह महीने।", "loan_purpose": "आप बस एक-दो शब्द में बता दीजिए, जैसे मेडिकल, शादी या घर की मरम्मत।", "existing_emi": "आप बस रकम बोल दीजिए, जैसे पाँच हज़ार।", "full_name": "जैसे, मेरा नाम अर्जुन शर्मा है।", "loan_type": "आप बस पर्सनल, पेडे या सैलरी बोल दीजिए।", "loan_amount": "आप बस रकम बोल दीजिए, जैसे पाँच लाख।",
+EXAMPLES = {"existing_loan_amount": "आप बस रकम बोल दीजिए, जैसे दो लाख।", "work_tenure": "आप बस बोल दीजिए, जैसे दो साल या छह महीने।", "loan_purpose": "आप बस एक-दो शब्द में बता दीजिए, जैसे मेडिकल, शादी या घर की मरम्मत।", "existing_emi": "आप बस रकम बोल दीजिए, जैसे पाँच हज़ार।", "full_name": "जैसे, मेरा नाम अर्जुन शर्मा है।", "loan_type": "आप बस पर्सनल, पेडे या सैलरी बोल दीजिए।", "loan_amount": "आप बस रकम बोल दीजिए, जैसे पाँच लाख।",
             "employment": "आप बस नौकरी या बिज़नेस बोल दीजिए।", "monthly_income": "आप बस रकम बोल दीजिए, जैसे पचास हज़ार।", "city": "आप बस शहर का नाम बोल दीजिए, जैसे जयपुर।",
             "existing_loans": "आप बस हाँ या ना बोल दीजिए।", "phone": "आप दस अंकों का नंबर धीरे-धीरे बोल दीजिए।", "consent": "आप बस हाँ या ना बोल दीजिए।",
             "callback_time": "आप बस दिन और टाइम बोल दीजिए, जैसे कल शाम पाँच बजे।"}
@@ -306,7 +307,7 @@ PURPOSE_PATTERNS = (
     ("home repair", r"\bghar|makaan|makan|repair|renovation|marammat|construction|chhat|plaster|banavv?|house"),
     ("education", r"education|padhai|padai|bhanvv?a|bhanvu|bhanu|\bfees\b|school|college|course|study|admission|shikshan|tuition"),
     ("farming", r"kheti|\bkhet|fasal|beej|khad\b|tractor|trakter|pashu|gaay|bhains|bakri|dairy|\bbore\b|sinchai|krishi|\bfarm|\bcrop|seed|fertili"),
-    ("business", r"business|dukaan|dukan|vyapar|vyapaar|dhandh|dhanda|karobar|stock|machine|\bshop\b|factory"),
+    ("business", r"business|bukaan|bukan|dukaan|dukan|vyapar|vyapaar|dhandh|dhanda|karobar|stock|machine|\bshop\b|factory"),
     ("vehicle", r"gaadi|gadi|bike|scooter|\bcar\b|truck|tempo|rickshaw|taxi|vehicle|motorcycle"),
     ("travel", r"travel|ghumn|trip|yatra|vacation|holiday"),
     ("debt repayment", r"karz|karza|purana loan|debt|emi bharn|credit card|bill"),
@@ -735,7 +736,7 @@ class Flow:
                 return intents.NO_THANKS_LINE
 
         # --- the caller wants to end the call: say one closing line; the server then plays the thank-you and the call ends
-        if re.search(END_NOW, low) or (self.done and re.search(END_DONE, low) and not looks_like_question(text)):
+        if re.search(END_NOW, low) or (self.done and (ask.says_finished(text) or re.search(END_DONE, low) and not looks_like_question(text))):
             c.finished = True
             if self.done:
                 return "ठीक है जी, आपकी जानकारी नोट हो गई है और हमारी टीम जल्दी आपसे संपर्क करेगी।"
@@ -948,7 +949,7 @@ class Flow:
         income_re = r"salary|income|kamat|kamai|tankhw|mahin|monthly|महीने|सैलरी|कमाई"
         loan_re = r"loan|lakh|laakh|hazaar|rupe|rs\b|chahiye|chahie|paisa|paise|लोन"
         for clause in re.split(r"\.(?!\d)|[;!?]|\b(?:aur|and|but|lekin|par)\b", text):
-            amt = None if asked == "existing_emi" else parse_amount(clause)
+            amt = None if asked in ("existing_emi", "existing_loan_amount") else parse_amount(clause)
             if not amt:
                 continue
             plain = re.sub(r"salary\s+(?:loan|advance)|advance\s+salary|सैलरी\s+लोन", " ", clause.lower())     # "salary loan" is a product, not income
@@ -1008,6 +1009,18 @@ class Flow:
                 label = "business_vintage" if self.v.get("employment") == "self-employed" else "time_with_current_employer"
                 details[label] = (f"{round(yrs * 12)} months" if yrs < 1 else f"{yrs:g} years")
                 captured.append("work_tenure")
+        if asked == "existing_loan_amount" and text and not question_here:
+            total, monthly = edits.running_amounts(text, asked)
+            if total:
+                details["existing_loan_amount"] = total
+                captured.append("existing_loan_amount")
+            if monthly:                                                   # "teen lakh ka hai, aath hazaar EMI": both at once
+                details["existing_emi"] = monthly
+                captured.append("existing_emi")
+            nothing = bool(re.fullmatch(r"[0 ,.]+", text.strip())) or bool(set(_words(text)) & {"zero", "shunya", "shoony"}) or (yes_no(text) == "no" and len(_words(text)) <= 2)
+            if not (total or monthly) and (nothing or re.search(edits._NOT_RUNNING, low)):
+                details["existing_loans"], details["existing_emi"] = "no", 0          # "0 0", "nahi": the earlier "yes" was a mistake
+                captured += ["existing_loans", "existing_emi"]
         if asked == "existing_emi" and text:
             emi = parse_amount(text, minimum=100)
             w_ = set(_words(text))
@@ -1029,9 +1042,17 @@ class Flow:
             w_ = set(_words(text))
             if yn is None and "koi" not in w_ and (w_ & {"ek", "do", "teen", "car", "bike", "home", "personal", "gold", "credit", "card", "dho", "dhoy", "tran", "traan", "one", "two", "three", "running", "ongoing", "chalu", "active"} or {"chal", "raha"} <= w_ or {"chal", "rahi"} <= w_):
                 yn = "yes"
+            if re.search(edits._RUNNING, low) and not re.search(edits._NOT_RUNNING, low) and not question_here:
+                yn = "yes"                                        # "maine galat bola tha, ek loan chal raha hai": that "galat" is not a "no"
             if yn:
                 details["existing_loans"] = yn
                 captured.append("existing_loans")
+            if yn == "yes":
+                total, monthly = edits.running_amounts(text, asked)
+                for key, value in (("existing_loan_amount", total), ("existing_emi", monthly)):
+                    if value:
+                        details[key] = value
+                        captured.append(key)
         digits = digits_from_speech(text)
         if asked == "phone_confirm" and len(digits) >= 10:
             self.phone_pending = digits[-10:]
@@ -1088,7 +1109,7 @@ class Flow:
                 elif k == "work_tenure":
                     self.v[k] = details.get("business_vintage") or details.get("time_with_current_employer")
                 elif k == "existing_emi":
-                    self.v[k] = details[k]
+                    self.v[k] = details.get(k, 0)
                     if "existing_loans" in details:
                         self.v["existing_loans"] = details["existing_loans"]
                 else:
@@ -1273,7 +1294,7 @@ class Flow:
         """True if the sentence also holds the value that was asked for."""
         if asked == "loan_amount" or asked == "monthly_income":
             return bool(parse_amount(text))
-        if asked == "existing_emi":
+        if asked in ("existing_emi", "existing_loan_amount"):
             return bool(parse_amount(text, minimum=100))
         if asked in ("phone", "phone_confirm"):
             return len(digits_from_speech(text)) >= 4
@@ -1376,12 +1397,15 @@ class Flow:
         return f"{first} {question}"
 
     def _next(self):
+        if self.asked == "existing_loan_amount" and self.v.get("existing_loans") == "yes" and ("existing_loan_amount" in self.v or "existing_loan_amount" in self.skipped) \
+                and "existing_emi" not in self.v and "existing_emi" not in self.skipped:
+            return "existing_emi"                                  # about the same loan: its EMI straight after its amount
         for s in SLOTS:
             if s == "callback_time" and self.v.get("consent") != "yes":
                 continue
             if s in self.v or s in self.skipped:
                 continue
-            if s == "existing_emi" and self.v.get("existing_loans") != "yes":
+            if s in ("existing_emi", "existing_loan_amount") and self.v.get("existing_loans") != "yes":
                 continue
             if s == "work_tenure" and self.v.get("employment") not in ("salaried", "self-employed"):
                 continue

@@ -115,6 +115,30 @@ def topic_of(text: str):
     return False, None
 
 
+# words that can make up "no, I have nothing more to ask"; one other word ("sawal hai ki EMI...", "samajh nahi aaya") and it is not that
+_END_WORDS = set("""nahi nahin nai nhi no na nope kuch kuchh koi aur bhi ab abhi mujhe mereko hume humein hame mera meri ko toh to ji sir madam haan han ha bas itna itni itana hi he hai hain tha thi the ho hoon hun
+puchha pucha poocha poochha puchna poochna puchhna poochhna puchni poochni puchta puchti puchte poochta poochti poochte puchhta puchhti puchu poochu puchun poochun puchhu pucho poocho puchh pooch puchon puchana poochana pochna pochha pocha puchnaa poochnaa puchu puchunga puchungi poochunga poochungi puchenge poochenge pooch puch puchhunga sawal sawaal saval swal question doubt baat
+karni karna karunga karungi chahiye chahie chaiye theek thik sahi ok okay accha achha acha thank thanks you dhanyavaad dhanyawad dhanyabad dhanyavad dhanyvad dhanyawaad dhanyvaad shukriya namaste bye alvida chalo chaliye rakhta rakhti
+rakhte rakho rakh raha rahi rahe rha rhi gaya gayi gya done finished enough nothing more else that thats all im i am fine good great phone call cut band kar karo kariye kijiye do dijiye
+ruko rehne zaroorat zarurat jarurat madad help information jankari samajh gaya aa""".split())
+_SAYS_NO_OR_BYE = r"\b(?:nahi|nahin|nai|nhi|no|nope|nothing|bas|bye|alvida|dhany[aw]?[a-z]*d|shukriya|thanks|thank|done|enough|finished|rakhta|rakhti|rakhte|namaste)\b|\bho\s+gaya\b|\bthat'?s\s+all\b"
+
+
+def says_finished(text: str) -> bool:
+    """The customer has nothing more: "nahi puchha", "nahi bas itna hi tha", "kuch nahi puchna", "no thanks", "bas ho gaya, bye"."""
+    low = re.sub(r"[^a-z' ]", " ", text.lower()).replace("'", "")
+    words = low.split()
+    if not words or len(words) > 12 or not re.search(_SAYS_NO_OR_BYE, low):
+        return False
+    if re.search(r"\b(?:samajh|sunai|suna|sun)\b.{0,20}\b(?:nahi|nahin|nai)\b|\b(?:nahi|nahin|nai)\b.{0,12}\b(?:samajh|sunai|suna)", low):        # "samajh nahi aaya"
+        return False
+    if re.search(r"\bnahi\s*,|\bno\s*,", text.lower()) and re.search(r"\b(?:puchna|poochna|sawa?al|question)\s+(?:hai|he)\b", low):          # "nahi, ek sawal hai"
+        return False
+    if re.search(r"\b(?:ek|do|aur\s+ek|ek\s+aur)\s+(?:sawa?al|question|baat)\b(?!\s+(?:bhi\s+)?nahi)", low):
+        return False
+    return all(w in _END_WORDS for w in words)
+
+
 def all_lines() -> list:
     return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE]
 
@@ -144,6 +168,8 @@ _LISTENING_CHECK = r"\b(?:aap\s+)?(?:sun|suun)\s+(?:rahe|rahi|rhe|rhi|pa\s+rahe|
 
 
 def says_wrong_answer(text: str) -> bool:
+    if _has(r"\b(?:maine|mene|main\s+ne|mainne)\b[^.?]{0,30}\b(?:galat|galti|wrong)\b|\bgalti\s+se\b", text):        # "maine galat bola tha": THEY correct themselves
+        return False
     return _has(_WRONG_ANSWER, text)
 
 

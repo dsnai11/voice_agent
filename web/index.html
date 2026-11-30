@@ -1031,7 +1031,7 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
   const NAMES = { full_name: "Name", phone: "Mobile number", preferred_callback_time: "Callback time", consent_to_contact: "Callback permission",
                   "detail:loan_type": "Loan type", "detail:loan_amount": "Loan amount", "detail:loan_purpose": "Loan purpose", "detail:employment_type": "Work type",
                   "detail:monthly_income": "Monthly income", "detail:business_vintage": "Business years", "detail:time_with_current_employer": "Job duration",
-                  "detail:city": "City", "detail:business_city": "Business city", "detail:existing_loans": "Running loans", "detail:existing_emi": "Current EMI" };
+                  "detail:city": "City", "detail:business_city": "Business city", "detail:existing_loans": "Running loans", "detail:existing_loan_amount": "Running loan amount", "detail:existing_emi": "Current EMI" };
   let seen = {}, last = {}, state = document.body.dataset.state;
   const add = (cls, ms, parent) => { const el = document.createElement("div"); el.className = cls; (parent || layer).appendChild(el); setTimeout(() => el.remove(), ms); return el; };
   const ring = (colour, wait) => setTimeout(() => add("b-ring", 1400).style.setProperty("--c", colour), wait);
