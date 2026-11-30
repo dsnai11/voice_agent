@@ -51,6 +51,7 @@ THINKING_KEEP_S = 15.0                                     # how much talk is ke
 HEARD_S, HEARD_SHARE = 2.0, 0.35                           # a reply counts as not heard only if cut in its first 2 s AND its first 35 %
 BARGE_RMS = float(_setting("BARGE_RMS", "0.04"))        # interruption (collection calls): the caller must be at least this loud ...
 BARGE_VOICE_BLOCKS = int(_setting("BARGE_VOICE_BLOCKS", "6"))   # ... and at least this many of those loud blocks must carry a human voice (0 = loudness only)
+FAR_SOUND_SHARE = float(_setting("FAR_SOUND_SHARE", "0.18"))     # sound below this share of the caller's own loudness counts as silence (0 = off)
 BARGE_SPEECH_S, BARGE_WINDOW_S = 0.45, 0.7                 # ... for 0.45 s within 0.7 s, so a cough or a short "haan" does not stop Ria
 FALSE_ALARM_S = 1.2                                        # after an interruption: this long with no loud sound and nothing being heard = false alarm
 FALSE_FLUSH_S = 1.5                                        # ... a faint ongoing noise is checked for words after this long without a loud sound
@@ -417,6 +418,8 @@ class CallSession:
         self.pcm = np.zeros(0, dtype="float32")
         self.noise = []                 # room-noise levels measured during the first second
         self.seg = None                 # listen.Segmenter, created once noise is measured
+        self.base_thr = 0.012           # the room-noise threshold; self.seg.thr may be raised above it, up to the caller's own level
+        self.customer = voiced.CustomerLevel(FAR_SOUND_SHARE)
         self.listening = False          # True only while the caller's turn is open
         self.early = []                 # the last EARLY_S of microphone audio heard while not listening
         self.early_chunk = False        # the chunk being collected began in that kept audio
@@ -735,7 +738,7 @@ class CallSession:
         return new
 
     def _loud(self, block) -> bool:
-        return listen.rms(block) > max(BARGE_RMS, 3 * self.seg.thr)
+        return listen.rms(block) > max(BARGE_RMS, 3 * self.base_thr)
 
     def _customer_talked(self, blocks) -> bool:
         """True if the kept audio holds real speech (0.45 s of it within 0.7 s), not a cough or a short "haan"."""
@@ -875,6 +878,12 @@ class CallSession:
                     if self.resume is not None:
                         self._real_interruption()
                     self.not_heard_streak = 0
+                    if self.seg and len(part.split()) >= 2:                    # a real sentence: this is how loud the caller is
+                        self.customer.heard(_audio)
+                        floor = self.customer.floor(self.base_thr)
+                        if abs(floor - self.seg.thr) > 0.002:
+                            print(f"  caller's level learned: sound under {floor:.4f} now counts as background", flush=True)
+                        self.seg.thr = floor
                     self.turn_texts.append(part)
                     self.transcript.append(("caller", part))
             finally:
@@ -897,6 +906,9 @@ class CallSession:
     async def idle_prompt(self):
         """Nobody has spoken for a while. First time: ask if they are still on the line. Second time: say goodbye politely and end the call."""
         self.idle_prompts += 1
+        self.customer.forget()                       # the caller may have moved away from the microphone: hear quiet speech again
+        if self.seg:
+            self.seg.thr = self.base_thr
         if self.idle_prompts == 1:
             import i18n
             await self.speak(i18n.localize(IDLE_LINES[0], self.call_lang()))      # the browser answers with playback_done and listening resumes
@@ -987,6 +999,7 @@ class CallSession:
                     # and cap the result so Ria's own voice can never push the threshold above normal speech.
                     thr = min(0.04, max(0.012, float(np.percentile(self.noise, 20)) * 4.0))
                     self.seg = listen.Segmenter(thr, end_silence_s=CHUNK_SILENCE_S, min_speech_s=0.12)     # even a single short word ("haan", "ji") counts
+                    self.base_thr = thr
                     print(f"  mic threshold {thr:.4f} (median noise {float(np.median(self.noise)):.4f}, peak {max(self.noise):.4f})", flush=True)
             elif self.listening:
                 if self.resume is not None and self._loud(block):
@@ -1157,7 +1170,9 @@ class CallSession:
             print(f"  mic level peak {self.peak:.4f} vs threshold {self.seg.thr:.4f}", flush=True)
             self.peak = 0.0
         self.silent_s = 0.0 if listen.rms(block) > self.seg.thr else self.silent_s + listen.BLOCK_S
-        if self.seg.speaking or self.turn_has_audio or listen.rms(block) > self.seg.thr:
+        known = len(self.customer.levels) >= 2                       # once the caller's level is known, far-off sound counts as quiet here too
+        mine = listen.rms(block) > (1.25 * self.seg.thr if known else self.seg.thr)
+        if self.turn_has_audio or mine or self.seg.speaking and not known:
             self.idle_s = 0.0
         else:
             self.idle_s += listen.BLOCK_S
@@ -1174,6 +1189,9 @@ class CallSession:
             self.spawn(self.end_turn())
 
     def _take_chunk(self, chunk: np.ndarray) -> None:
+        if self.customer.is_far(chunk):                     # a TV, people across the room: not the caller, the listener never gets it
+            print(f"  background sound ignored ({voiced.speech_level(chunk):.4f}, far below the caller)", flush=True)
+            return
         self.turn_has_audio = True
         self.turn_audio_s += len(chunk) / listen.RATE
         self.chunk_idx += 1

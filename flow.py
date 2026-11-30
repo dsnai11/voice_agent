@@ -602,6 +602,12 @@ def static_sentences() -> list:
     for amt in (10000, 20000, 25000, 30000, 50000, 75000, 100000, 150000, 200000, 250000, 300000, 400000, 500000, 750000, 1000000):
         out.append(f"जी, {amt} रुपये, नोट कर लिया।")
     out.append("ठीक है।")
+    for amt in (50000, 100000, 150000, 200000, 250000, 300000, 400000, 500000, 700000, 800000, 1000000, 1500000, 2000000, 2500000, 3000000, 5000000):      # said at once when a customer confirms or changes the amount
+        out.append(edits.CHANGED["loan_amount"].format(v=amt))
+        if amt >= 1000000:
+            out.append(f"जी, {amt} रुपये। क्या यह सही है?")
+    for amt in (15000, 20000, 25000, 30000, 40000, 50000, 100000, 150000, 200000):
+        out.append(edits.CHANGED["monthly_income"].format(v=amt))
     seen, flat = set(), []
     for text in out:
         for s in voice.split_sentences(text):
