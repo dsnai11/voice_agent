@@ -91,6 +91,14 @@ def business_place(text: str) -> str:
 
 # question -> the approved answer that belongs to it (None = nothing approved: she says the team will confirm)
 _TOPICS = (
+    ("website", r"\bweb\s*-?\s*site\b"),
+    ("company_deposit", r"\b(?:fd|f\.d\.|fixed\s+deposit|deposit)\b.{0,25}\b(?:karwa\w*|karva\w*|karte|karti|lete|leti|le\s+sakt\w*|jama|rakh\w*|hoti|milti|karaate|karate)\b|\b(?:aap|company)\b.{0,25}\b(?:fd|fixed\s+deposit|deposit)\b"),
+    ("company_career", r"\b(?:company|aapke\s+yahan|aapke\s+yaha)\b.{0,25}\b(?:naukri|job|vacancy|hiring)\b|\b(?:naukri|vacancy)\b.{0,20}\b(?:company|aapke\s+yahan)\b"),
+    ("company_customers", r"\bkitne\b.{0,15}\b(?:customer\w*|grahak|clients?)\b"),
+    ("office_info", r"\b(?:sunday|itvaar|itwar|ravivaar|saturday|shanivaar)\b.{0,25}\b(?:office|branch|khul\w*|band|chhutti)\b|\b(?:office|branch)\b.{0,20}\b(?:sunday|itvaar|itwar|ravivaar)\b"),
+    ("company_doing", r"\bcompany\b.{0,20}\b(?:kab\s+(?:bani|bni|shuru|banai|banayi|khuli|start)|kis\s+saal)\b|\b(?:share\s*market|stock\s*exchange|listed)\b"),
+    ("rbi_registered", r"\bcompany\b.{0,20}\b(?:fraud|farji|farzi|fake|nakli)\b|\b(?:fraud|farzi|farji|fake)\b.{0,20}\bcompany\b"),
+    ("products_offered", r"\bsirf\s+(?:loan|lone)\b.{0,20}\b(?:dete|karte|deti|karti)\b|\baur\s+kya\s+(?:kaam\s+)?(?:karte|karti)\b.{0,15}\bcompany\b"),
     ("emi_bounce_effect", r"\b(?:emi|e\s*m\s*i|kist|kisht)\b.{0,30}\b(?:late|bounce\w*|miss\w*|chook\w*|na\s+bhar\w*|nahi\s+bhar\w*)\b|\b(?:late|bounce|miss)\b.{0,20}\b(?:emi|kist)\b"),
     ("age_limit", r"\b(?:meri|mera|my)\s+(?:age|umar|umr)\b.{0,60}\b(?:loan|milega|milegi|chalega)\b|\bage\s+limit\b|\b(?:umar|umr|age)\s+kitni\s+(?:honi|chahiye)"),
     ("office_info", r"\b(?:branch|office|ofis|shakha)\b.{0,25}\b(?:kab\s+(?:khul\w*|band)|khul(?:ti|ta|te)|timing\w*|kitne\s+baje|time\s+kya)\b|\b(?:timing\w*|kitne\s+baje)\b.{0,25}\b(?:branch|office)\b"),
@@ -149,7 +157,7 @@ def topic_of(text: str):
     hit, key = english_topic(text)
     if hit:
         return hit, key
-    if not re.search(r"\?|\b(?:kya|kaise|kab|kitn\w*|kaun|kahan|kaha|milega|milegi|milta|milti|hai\s+kya|hoga|chalega)\b", low):
+    if not re.search(r"\?|\b(?:kya|kaise|kab|kitn\w*|kaun|kahan|kaha|milega|milegi|milta|milti|hai\s+kya|hoga|chalega)\b|\b(?:karte|karti|karate|karaate|karwate|karwaate|karvate|karvaate|lete|leti)\s+(?:ho|hain|hai)\b", low):
         return False, None
     if re.search(r"\b(?:cibil|sibil|civil|score)\b", low):        # a CIBIL question that also mentions a late EMI stays a CIBIL question
         return False, None
@@ -184,8 +192,65 @@ def says_finished(text: str) -> bool:
     return all(w in _END_WORDS or w in asking for w in words)
 
 
+# ------------------------------------------------------------------ the company, its owner, and talking to a person
+CONTACT_LINES = ["जी, यहाँ से मैं कॉल ट्रांसफ़र नहीं कर सकती, पर आप हमारी टीम से सीधे बात कर सकते हैं।",
+                 "हमारा टोल-फ्री नंबर एक आठ शून्य शून्य, एक दो एक, सात सात चार सात है, और ईमेल आईडी है एनक्वायरी ऐट एल आई एफ सी डॉट इन।",
+                 "आप इन पर बात कर लीजिए, आपकी जो भी दिक्कत हो, टीम आपकी मदद करेगी।"]
+CONTACT_LINE = " ".join(CONTACT_LINES)
+WEBSITE_LINE = "जी, हमारी वेबसाइट है एल आई एफ सी डॉट को डॉट इन।"
+
+_PERSON = r"(?:human|humen|yuman|hyuman|ewman|umr|insaa?n|aadmi|admi|vyakti|bande|banda|person|executive|agent|officer|manager|team|staff|karamchari|employee|logo?n?|kisi|kisee|koi|owner|malik|sir|madam)"
+_WANTS_PERSON = (rf"\b{_PERSON}\b(?:\s+\w+){{0,2}}?\s+se\s+(?:\w+\s+){{0,3}}?(?:baat|bat)\b(?!\s+kar\s*ke)"
+                 rf"|\b(?:unse|unsey|inse)\s+(?:\w+\s+){{0,2}}?(?:baat|bat)\s+(?:karni|karna|karwa\w*|karva\w*|karao|karaiye)"
+                 r"|\bcall\b[^.?]{0,15}\b(?:connect|transfer|forward)\b|\b(?:connect|transfer)\b[^.?]{0,15}\bcall\b|\b(?:connect)\s+(?:kar\w*|kara\w*)"
+                 r"|\b(?:talk|speak|connect\s+me)\s+(?:to|with)\s+(?:a\s+|an\s+|some\s+|your\s+|the\s+)?(?:real\s+)?(?:human|person|someone|somebody|agent|representative|executive|manager|team|staff|officer)\b"
+                 r"|\b(?:team|office|company)\s+(?:ka|ke)\s+(?:mobile\s+|phone\s+)?number\b")
+
+
+def wants_person(text: str) -> bool:
+    """"mujhe kisi insaan se baat karni hai", "call connect karao", "can I talk to a person?" """
+    low = text.lower()
+    if re.search(r"\b(?:nahi|nahin)\s+(?:karni|karna|chahiye)\b|\bbaat\s+nahi\s+karni\b|\bkar\s*ke\s+(?:bata|batat)", low):
+        return False
+    return _has(_WANTS_PERSON, low)
+
+
+_OWNER = (r"\b(?:company|compani|kampani|laxmi\s+india|lakshmi\s+india|lifc|iska|uska|iske|aapke\s+yahan)\b[^.?]{0,30}\b(?:owner|ownar|onar|oner|maalik|malik|founder|promoter|sansthapak)\b"
+          r"|\b(?:owner|ownar|onar|maalik|malik|founder|promoter)\b[^.?]{0,25}\b(?:kaun|kon|ka\s+naam|company|name)\b"
+          r"|\b(?:kaun|kon)\b[^.?]{0,25}\b(?:owner|maalik|malik|founder|promoter)\b"
+          r"|\b(?:company|compani|kampani|ye|yeh)\b[^.?]{0,25}\b(?:kisne|kis\s+ne|kinne)\b[^.?]{0,20}\b(?:bana\w*|shuru|khol\w*|start)\b|\b(?:kisne|kis\s+ne|kinne)\b[^.?]{0,25}\b(?:bana\w*|shuru|khol\w*|start)\b[^.?]{0,25}\bcompany\b"
+          r"|\bcompany\s+(?:kiski|kis\s+ki)\b|\bkiski\s+(?:hai\s+)?(?:ye\s+|yeh\s+)?company\b"
+          r"|\bwho\s+(?:is\s+the\s+)?(?:owns?|owner|founded|founder|started|made|runs)\b[^.?]{0,25}\b(?:company|laxmi|firm|organi\w+)\b|\b(?:owner|founder)\s+of\s+(?:the|your|this)\s+company\b|\bwho\s+owns\b[^.?]{0,15}\bcompany\b")
+_ABOUT = (r"\b(?:company|compani|kampani)\s+(?:vaise\s+|yeh\s+|ye\s+)?kya\s+hai\b|\b(?:company|compani|kampani)\b[^.?]{0,30}\b(?:kis\s+(?:cheez|chiz|chij|kaam)|kya\s+(?:karti|kaam|karte)|kaisi\s+(?:company|hai)|kis\s+type|kis\s+tarah)"
+          r"|\b(?:kis\s+(?:cheez|chiz|chij))\s+(?:ki|ka)\s+(?:hai\s+)?company\b|\bwhat\s+(?:does|is)\s+(?:your|the|this)\s+company\b(?:\s+do)?|\bwhat\s+kind\s+of\s+company\b|\bwhat\s+do\s+you(?:r\s+company)?\s+do\b")
+_OWN_THING = r"\b(?:main|mai|mein|hum|i\s+am|i'm|mera|meri|my)\b[^.?]{0,25}\b(?:owner|malik|maalik)\b|\b(?:ghar|dukaan|dukan|gaadi|gadi|property|zameen|jameen|shop|house|vehicle)\s+(?:ka|ke|ki)\s+(?:owner|malik|maalik)\b"
+
+
+def company_questions(text: str) -> list:
+    """Which of "about" / "owner" the sentence asks (both can be asked at once)."""
+    low = text.lower()
+    out = []
+    if _has(_ABOUT, low):
+        out.append("about")
+    if _has(_OWNER, low) and not _has(_OWN_THING, low):
+        out.append("owner")
+    return out
+
+
+def local_fact(key: str, lang: str = "hi") -> str:
+    """A fact that is kept only on this PC; "" when the file is not there (then she says the team will confirm)."""
+    import json
+    import os
+
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "knowledge", "local_facts.json"), encoding="utf-8") as f:
+            return json.load(f).get(key, {}).get(lang, "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def all_lines() -> list:
-    return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE]
+    return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
 
 
 # words every sentence has: sharing only these with a saved question does not make them about the same thing

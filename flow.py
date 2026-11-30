@@ -21,6 +21,7 @@ import branches
 import intents
 import ask
 import edits
+import eligibility
 import forms
 import replybank
 import voice
@@ -584,7 +585,7 @@ def static_sentences() -> list:
         out += qs
     out += list(ALT_REPLIES.values())
     out.append(OFF_LINE)
-    out += ask.all_lines() + edits.all_lines()
+    out += ask.all_lines() + edits.all_lines() + eligibility.all_lines()
     out += [NOT_UNDERSTOOD, HOLD_LINE, LISTENING_LINE] + NOT_UNDERSTOOD_AGAIN
     out += ["ठीक है, रकम पक्की कर दी।", "ठीक है जी, कोई बात नहीं। आप रकम एक बार फिर बोलिए, जैसे पाँच लाख।"]
     out += ["धन्यवाद, नंबर कन्फ़र्म हो गया।", "ठीक है जी, कोई बात नहीं। कृपया अपना मोबाइल नंबर एक बार फिर, धीरे-धीरे बोलिए।",
@@ -765,6 +766,32 @@ class Flow:
                 return GREET_LINE + " " + self._question("full_name")
             return LISTENING_LINE
 
+        # --- "business loan ke liye kya chahiye?", "construction loan mein salary kitni honi chahiye?": from the website's eligibility rules
+        said_number = self.asked in ("phone", "phone_confirm") and len(digits_from_speech(text)) >= 4
+        rules = eligibility.answer(text, self.v.get("loan_type")) if self.asked != "amount_confirm" and not said_number else None
+        if rules:
+            self.paused = not self.done
+            return " ".join(rules + [ask.INVITE_LINE])
+
+        # --- "company kis cheez ki hai, kisne banai?" and "mujhe kisi insaan se baat karni hai"
+        if self.asked not in ("phone_confirm", "amount_confirm"):
+            asked_about = ask.company_questions(text)
+            person = ask.wants_person(text)
+            if asked_about or person:
+                said = []
+                if "about" in asked_about:
+                    entry = replybank.entry("company_about")
+                    if entry:
+                        said.append(entry["reply"])
+                if "owner" in asked_about:
+                    said.append(ask.local_fact("owner") or UNSURE)
+                if person:
+                    said.append(ask.CONTACT_LINE)
+                    self._save(details={"wants_to_talk_to": "a person"})
+                if said:
+                    self.paused = not self.done
+                    return " ".join(said + [ask.INVITE_LINE])
+
         # --- "aap kaun ho, call kyun kiya, AI ho ya telecaller?": every one of these is answered, then she waits
         who = edits.identity(text) if not ask.asks_emi_amount(text) and not re.search(r"\b(?:mera|my)\s+(?:poora\s+|pura\s+)?(?:naam|name)\s+[a-z]{3,}\s+(?:hai|singh|kumar)", low) else []
         if who:
@@ -895,7 +922,7 @@ class Flow:
                 question_here = True
         hit, key = (False, None) if forced else ask.topic_of(text)
         if hit:
-            entry = replybank.entry(key) if key else {"reply": UNSURE}
+            entry = {"reply": ask.WEBSITE_LINE} if key == "website" else replybank.entry(key) if key else {"reply": UNSURE}
             if key == "emi_amount" and entry:
                 entry = dict(entry, reply=ask.EMI_LINE)
             if key == "how_apply" and entry:                                  # mid-call she already has the name

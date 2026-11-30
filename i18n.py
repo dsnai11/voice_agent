@@ -25,6 +25,14 @@ def table(lang: str) -> dict:
                 _TABLES[lang] = json.load(f)
         except (OSError, ValueError):
             _TABLES[lang] = {}
+        try:                                                              # lines that name a person: their translations stay on this PC too
+            with open(os.path.join(HERE, "knowledge", "local_facts.json"), encoding="utf-8") as f:
+                for entry in json.load(f).values():
+                    if isinstance(entry, dict) and entry.get("hi") and entry.get(lang):
+                        for hi, other in zip(SPLIT.split(entry["hi"]), [entry[lang]]):
+                            _TABLES[lang][hi] = other
+        except (OSError, ValueError, AttributeError):
+            pass
     return _TABLES[lang]
 
 
