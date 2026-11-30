@@ -150,6 +150,17 @@ def _templates(s: str, lang: str, name: str):
     return None
 
 
+_LOAN_NAMES = {"पर्सनल लोन": {"en": "personal loan", "gu": "પર્સનલ લોન", "mwr": "पर्सनल लोन"},
+               "प्रॉपर्टी के बदले लोन": {"en": "loan against property", "gu": "પ્રોપર્ટી સામેની લોન", "mwr": "प्रॉपर्टी रै बदळै लोन"},
+               "कंस्ट्रक्शन लोन": {"en": "construction loan", "gu": "કન્સ્ટ્રક્શન લોન", "mwr": "कंस्ट्रक्शन लोन"},
+               "पुरानी कमर्शियल गाड़ी का लोन": {"en": "used commercial vehicle loan", "gu": "જૂના કોમર્શિયલ વાહનની લોન", "mwr": "जूनी कमर्शियल गाड़ी रो लोन"},
+               "बिज़नेस लोन": {"en": "business loan", "gu": "બિઝનેસ લોન", "mwr": "बिज़नेस लोन"}}
+
+
+def _loan(name: str, lang: str) -> str:
+    return _LOAN_NAMES.get(name, {}).get(lang, name)
+
+
 def _branch_sentence(s: str, lang: str):
     """The branch answers (branches.py). Place names and addresses are kept as written."""
     states = {"राजस्थान": ("Rajasthan", "રાજસ્થાન"), "मध्य प्रदेश": ("Madhya Pradesh", "મધ્ય પ્રદેશ"), "गुजरात": ("Gujarat", "ગુજરાત"),
@@ -176,6 +187,24 @@ def _branch_sentence(s: str, lang: str):
             "mwr": f"ठीक है सा, आपरो शहर बदळ'र {m[1]} कर दियो है।"}),
         (r"जी, लोन की रकम (\d+) रुपये ही नोट है।", lambda m: {"en": f"Yes, the loan amount is noted as {m[1]} rupees.", "gu": f"જી, લોનની રકમ {m[1]} રૂપિયા જ નોંધાયેલી છે.",
             "mwr": f"जी, लोन री रकम {m[1]} रुपया ईज नोट है।"}),
+        (r"जी, आपका सिबिल स्कोर (\d+) है।", lambda m: {"en": f"Your CIBIL score is {m[1]}.", "gu": f"જી, તમારો સિબિલ સ્કોર {m[1]} છે.", "mwr": f"जी, आपरो सिबिल स्कोर {m[1]} है।"}),
+        (r"जी, आपका सिबिल स्कोर (\d+) नोट कर लिया है।", lambda m: {"en": f"I have noted your CIBIL score of {m[1]}.", "gu": f"જી, તમારો સિબિલ સ્કોર {m[1]} નોંધી લીધો છે.", "mwr": f"जी, आपरो सिबिल स्कोर {m[1]} नोट कर लियो है।"}),
+        (r"(.+) के लिए (\d+) या उससे ऊपर का स्कोर बेहतर माना जाता है, इसलिए स्कोर की ये शर्त आप पूरी करते हैं।", lambda m: {
+            "en": f"For a {_loan(m[1], 'en')}, a score of {m[2]} or above is preferred, so you meet this score condition.",
+            "gu": f"{_loan(m[1], 'gu')} માટે {m[2]} કે તેથી વધુ સ્કોર વધુ સારો ગણાય છે, એટલે સ્કોરની આ શરત તમે પૂરી કરો છો.",
+            "mwr": f"{_loan(m[1], 'mwr')} सारू {m[2]} या उणसूं ऊपर रो स्कोर आछो मान्यो जावै है, इण वास्ते स्कोर री आ शरत आप पूरी करो हो।"}),
+        (r"(.+) के लिए (\d+) या उससे ऊपर का स्कोर बेहतर माना जाता है, और आपका स्कोर इससे कम है, इसलिए पॉलिसी के हिसाब से अभी आपका स्कोर इस मानक पर नहीं आता।", lambda m: {
+            "en": f"For a {_loan(m[1], 'en')}, a score of {m[2]} or above is preferred, and your score is lower, so as per the policy your score does not reach this mark right now.",
+            "gu": f"{_loan(m[1], 'gu')} માટે {m[2]} કે તેથી વધુ સ્કોર વધુ સારો ગણાય છે, અને તમારો સ્કોર તેનાથી ઓછો છે, એટલે પોલિસી પ્રમાણે અત્યારે તમારો સ્કોર આ ધોરણ પર આવતો નથી.",
+            "mwr": f"{_loan(m[1], 'mwr')} सारू {m[2]} या उणसूं ऊपर रो स्कोर आछो मान्यो जावै है, अर आपरो स्कोर इणसूं कम है, इण वास्ते पॉलिसी रै हिसाब सूं अबार आपरो स्कोर इण मानक माथै कोनी आवै।"}),
+        (r"(.+) के लिए कम से कम (\d+) का स्कोर चाहिए, इसलिए स्कोर की ये शर्त आप पूरी करते हैं।", lambda m: {
+            "en": f"A {_loan(m[1], 'en')} needs a score of at least {m[2]}, so you meet this score condition.",
+            "gu": f"{_loan(m[1], 'gu')} માટે ઓછામાં ઓછો {m[2]} સ્કોર જોઈએ, એટલે સ્કોરની આ શરત તમે પૂરી કરો છો.",
+            "mwr": f"{_loan(m[1], 'mwr')} सारू कम सूं कम {m[2]} रो स्कोर चाइजे, इण वास्ते स्कोर री आ शरत आप पूरी करो हो।"}),
+        (r"(.+) के लिए कम से कम (\d+) का स्कोर चाहिए, इसलिए अभी आप पॉलिसी की ये शर्त पूरी नहीं करते।", lambda m: {
+            "en": f"A {_loan(m[1], 'en')} needs a score of at least {m[2]}, so you do not meet this policy condition right now.",
+            "gu": f"{_loan(m[1], 'gu')} માટે ઓછામાં ઓછો {m[2]} સ્કોર જોઈએ, એટલે અત્યારે તમે પોલિસીની આ શરત પૂરી કરતા નથી.",
+            "mwr": f"{_loan(m[1], 'mwr')} सारू कम सूं कम {m[2]} रो स्कोर चाइजे, इण वास्ते अबार आप पॉलिसी री आ शरत पूरी कोनी करो।"}),
         (r"(.+) ब्रांच का पिनकोड है (.+)।", lambda m: {"en": f"The pincode of the {m[1]} branch is {digits(m[2])}.", "gu": f"{m[1]} બ્રાંચનો પિનકોડ છે {digits(m[2])}.",
             "mwr": f"{m[1]} ब्रांच रो पिनकोड है {m[2]}।"}),
         (r"ठीक है जी, आपका बिज़नेस (.+) में है, नोट कर लिया।", lambda m: {"en": f"Okay, your business is in {m[1]}, I have noted it.", "gu": f"ઠીક છે જી, તમારો બિઝનેસ {m[1]}માં છે, નોંધી લીધું.",

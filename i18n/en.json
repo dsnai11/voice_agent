@@ -498,5 +498,22 @@
  "जी, कंस्ट्रक्शन लोन की मुख्य शर्तें ये हैं।": "Here are the main conditions for the construction loan.",
  "जी, पुरानी कमर्शियल गाड़ी का लोन की मुख्य शर्तें ये हैं।": "Here are the main conditions for the used commercial vehicle loan.",
  "जी, बिज़नेस लोन की मुख्य शर्तें ये हैं।": "Here are the main conditions for the business loan.",
- "जी, टर्म लोन की मुख्य शर्तें ये हैं।": "Here are the main conditions for the term loan."
+ "जी, टर्म लोन की मुख्य शर्तें ये हैं।": "Here are the main conditions for the term loan.",
+ "इस लोन के लिए स्कोर की पक्की शर्त टीम बताएगी।": "The team will tell you the exact score condition for this loan.",
+ "आपका सिबिल स्कोर कितना है, पता हो तो बता दीजिए।": "If you know your CIBIL score, please tell me.",
+ "पर्सनल लोन के लिए छह सौ पचास या उससे ऊपर का सिबिल स्कोर बेहतर माना जाता है।": "For a personal loan, a CIBIL score of 650 or above is preferred.",
+ "प्रॉपर्टी के बदले लोन के लिए छह सौ पचास या उससे ऊपर का सिबिल स्कोर बेहतर माना जाता है।": "For a loan against property, a CIBIL score of 650 or above is preferred.",
+ "कंस्ट्रक्शन लोन के लिए छह सौ पचास या उससे ऊपर का सिबिल स्कोर बेहतर माना जाता है।": "For a construction loan, a CIBIL score of 650 or above is preferred.",
+ "पुरानी कमर्शियल गाड़ी के लोन के लिए कम से कम छह सौ पचास का सिबिल स्कोर चाहिए।": "A used commercial vehicle loan needs a CIBIL score of at least 650.",
+ "बिज़नेस लोन के लिए सात सौ या उससे ऊपर का सिबिल स्कोर बेहतर माना जाता है।": "For a business loan, a CIBIL score of 700 or above is preferred.",
+ "टर्म लोन आम ग्राहकों के लिए नहीं है, इसकी पात्रता कंपनी की अंदरूनी क्रेडिट जाँच पर निर्भर करती है।": "The term loan is not for individual customers; its eligibility depends on the company's internal credit assessment.",
+ "हर लोन के लिए सिबिल की शर्त अलग है।": "Each loan has a different CIBIL condition.",
+ "पर्सनल, प्रॉपर्टी के बदले और कंस्ट्रक्शन लोन के लिए छह सौ पचास या उससे ऊपर का स्कोर बेहतर माना जाता है।": "For personal, loan against property and construction loans, a score of 650 or above is preferred.",
+ "इस लोन के लिए सिबिल स्कोर की पक्की शर्त मेरे पास नहीं है, टीम बताएगी।": "I do not have an exact CIBIL condition for this loan; the team will tell you.",
+ "पर्सनल, प्रॉपर्टी के बदले, कंस्ट्रक्शन, पुरानी कमर्शियल गाड़ी और बिज़नेस लोन, सभी के बताए गए स्कोर को आप पूरा करते हैं।": "You meet the stated score for personal, loan against property, construction, used commercial vehicle and business loans.",
+ "पर्सनल, प्रॉपर्टी के बदले, कंस्ट्रक्शन और पुरानी कमर्शियल गाड़ी के लोन के बताए गए स्कोर को आप पूरा करते हैं।": "You meet the stated score for personal, loan against property, construction and used commercial vehicle loans.",
+ "बिज़नेस लोन के लिए सात सौ या उससे ऊपर का स्कोर बेहतर माना जाता है, और आपका स्कोर इससे कम है।": "For a business loan a score of 700 or above is preferred, and your score is lower.",
+ "पर्सनल, प्रॉपर्टी के बदले और कंस्ट्रक्शन लोन के लिए छह सौ पचास या उससे ऊपर का स्कोर बेहतर माना जाता है, और आपका स्कोर इससे कम है।": "For personal, loan against property and construction loans, 650 or above is preferred, and your score is lower.",
+ "पुरानी कमर्शियल गाड़ी के लोन के लिए कम से कम छह सौ पचास चाहिए, इसलिए अभी आप उसकी ये शर्त पूरी नहीं करते।": "A used commercial vehicle loan needs at least 650, so you do not meet that condition right now.",
+ "बिज़नेस लोन के लिए सात सौ या उससे ऊपर का स्कोर बेहतर माना जाता है।": "For a business loan, a score of 700 or above is preferred."
 }

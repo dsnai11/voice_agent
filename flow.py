@@ -22,6 +22,7 @@ import intents
 import ask
 import edits
 import eligibility
+import cibil
 import forms
 import replybank
 import voice
@@ -585,7 +586,7 @@ def static_sentences() -> list:
         out += qs
     out += list(ALT_REPLIES.values())
     out.append(OFF_LINE)
-    out += ask.all_lines() + edits.all_lines() + eligibility.all_lines()
+    out += ask.all_lines() + edits.all_lines() + eligibility.all_lines() + cibil.all_lines()
     out += [NOT_UNDERSTOOD, HOLD_LINE, LISTENING_LINE] + NOT_UNDERSTOOD_AGAIN
     out += ["ठीक है, रकम पक्की कर दी।", "ठीक है जी, कोई बात नहीं। आप रकम एक बार फिर बोलिए, जैसे पाँच लाख।"]
     out += ["धन्यवाद, नंबर कन्फ़र्म हो गया।", "ठीक है जी, कोई बात नहीं। कृपया अपना मोबाइल नंबर एक बार फिर, धीरे-धीरे बोलिए।",
@@ -645,6 +646,7 @@ class Flow:
         self.branch_memory = {}            # which place she asked for / which branch she last described
         self.later = False                 # the customer is busy: take a time for a callback, then end
         self.open_talk = False             # no loan wanted, but something else to talk about: she answers and asks no form questions
+        self.cibil_asked = False             # she has just asked for the CIBIL score
         self.paused = False                   # she answered a question and is waiting: the next form question has not been asked yet
         self.fails = {}
         self.phone_pending = None
@@ -768,6 +770,36 @@ class Flow:
             if self.asked == "full_name" and "full_name" not in self.v:
                 return GREET_LINE + " " + self._question("full_name")
             return LISTENING_LINE
+
+        # --- the customer says their CIBIL score (or that they have none yet): compare, explain, and carry on. The call is never cut for this
+        asks_figure = cibil.asks_requirement(text)
+        if asks_figure and cibil.product(text, self.v.get("loan_type")) == "personal" and any(m["id"] == "cibil_required" and m["score"] >= 0.7 for m in replybank.match(text)):
+            asks_figure = False                                  # the approved personal-loan answer says it already
+        if asks_figure and self.asked != "amount_confirm" and not (self.asked == "phone" and len(digits_from_speech(text)) >= 4):
+            lines = cibil.requirement_lines(cibil.product(text, self.v.get("loan_type")))
+            self.paused = not self.done
+            return " ".join(lines + [ask.INVITE_LINE])
+        waiting, self.cibil_asked = self.cibil_asked, False
+        told = cibil.stated(text, waiting) if self.asked not in ("amount_confirm", "phone_confirm", "full_name") and not (self.asked == "phone" and len(digits_from_speech(text)) >= 4) else None
+        if told and (told[0] == "score" and cibil.unclear(told[1], told[2], cibil.product(text, self.v.get("loan_type"))) or told[0] == "low" and len(_words(text)) > cibil.SHORT_LOW):
+            told = None
+        if told:
+            if self.asked == "existing_loans" and yes_no(text) == "no":          # "nahi, yeh mera pehla loan hai" also answers her question
+                self.v["existing_loans"] = "no"
+                self._save(details={"existing_loans": "no"})
+            if told[0] == "score":
+                self._save(details={"cibil_score": told[1]})
+                lines = cibil.compare(told[1], told[2], cibil.product(text, self.v.get("loan_type")))
+            elif told[0] == "no_history":
+                self._save(details={"cibil_score": "no credit history yet"})
+                entry = replybank.entry("new_to_credit")
+                lines = voice.split_sentences(entry["reply"])[:1] if entry else [UNSURE]
+            else:
+                self.cibil_asked = self.paused = True
+                return " ".join(cibil.requirement_lines(cibil.product(text, self.v.get("loan_type"))) + [cibil.ASK_SCORE_LINE])
+            if self.done:
+                return " ".join(lines + [ask.INVITE_LINE])
+            return edits._then(self, " ".join(lines))
 
         # --- "business loan ke liye kya chahiye?", "construction loan mein salary kitni honi chahiye?": from the website's eligibility rules
         said_number = self.asked in ("phone", "phone_confirm") and len(digits_from_speech(text)) >= 4
@@ -901,7 +933,7 @@ class Flow:
         strong = re.search(r"\b(mat|band|stop|dnd|do\s+not|don't|dont|not\s+interested|nahin\s+chahiye|nahi\s+chahiye|nhi\s+chahiye)\b", low)
         if self.asked in ("callback_time", "consent") and not re.search(r"\b(mat|stop|dnd|do\s+not|don't|dont|not\s+interested|band)\b", low):
             strong = None
-        if not strong:
+        if not strong or ask.answers_running_loan(text, self.asked):
             bank = [m for m in bank if m["id"] not in ("stop_calling", "not_interested")]
         if self.asked == "city" and not asks_something(text):
             bank = []                                                   # at the city step the caller names a place
@@ -934,6 +966,9 @@ class Flow:
                 forced = [key or "no_approved_answer"]                       # "payment_info": not the id that hands over to the old assistant
                 bank = [{"id": "payment_info" if key == "payment_how" else forced[0], "score": 1.0, "entry": entry}]
                 question_here = True
+        if any(m["id"] in ("low_cibil", "cibil_required") for m in bank) and cibil.product(text, self.v.get("loan_type")) != "personal":
+            figure = " ".join(cibil.requirement_lines(cibil.product(text, self.v.get("loan_type"))))
+            bank = [dict(m, entry=dict(m["entry"], reply=figure)) if m["id"] in ("low_cibil", "cibil_required") else m for m in bank]
         ids = [m["id"] for m in bank]
         if "stop_calling" in ids or "not_interested" in ids:
             entry = next(m for m in bank if m["id"] in ("stop_calling", "not_interested"))["entry"]
@@ -1346,7 +1381,8 @@ class Flow:
         None = an ordinary answer or question, handled as before."""
         c, asked = self.call, self.asked
         low_all = text.lower().strip()
-        if not self.done and intents.has(intents.LEAVE, low_all) and not intents.has(intents.STOP, low_all) and not intents.has(intents.NO_TALK, low_all):
+        staying = ask.answers_running_loan(text, asked)
+        if not staying and not self.done and intents.has(intents.LEAVE, low_all) and not intents.has(intents.STOP, low_all) and not intents.has(intents.NO_TALK, low_all):
             rest = re.sub(intents.LEAVE, " ", low_all)                    # what is left besides the "no loan" words
             if intents.wants_other_talk(text) or intents.has_question(rest):
                 # "loan nahi chahiye, mujhe kuch aur baat karni hai" / "loan nahi chahiye, aapka office kahan hai?": the call goes on
@@ -1361,6 +1397,8 @@ class Flow:
                 return None
         else:
             kind = intents.read(text, asked, self._value_in(text, asked))
+        if staying and kind == "leave":
+            return None
         if not kind:
             return None
         if kind in ("stop", "leave"):

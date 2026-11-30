@@ -120,6 +120,8 @@ def answer(text: str, loan_type=None):
         return None                                      # the saved personal-loan answers already cover these, as before
     facts = FACTS[product]
     asked = aspects[0]
+    if asked == "credit":
+        return None                                      # every CIBIL question is answered by cibil.py, with the loan's name and figure
     if asked == "all":
         keys = facts["all"]
     elif asked in facts:

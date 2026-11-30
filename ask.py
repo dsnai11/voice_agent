@@ -291,6 +291,17 @@ def wants_to_end(text: str, asked=None, mid_number: bool = False) -> bool:
     return re.fullmatch(rf"{_DONE_ONLY}{_DONE_PHRASE}\s+{_DONE_ONLY}", words) is not None
 
 
+# at "is any loan running?" the answer is about the running loan, even when the listener writes "chahiye" for "chal raha hai"
+def answers_running_loan(text: str, asked) -> bool:
+    low = text.lower()
+    first = r"\b(?:pehla|pahla|phla|first|1st)\s+(?:hi\s+)?(?:loan|lone|time|baar)\b|\b(?:cibil|sibil|civil|score)\b"
+    if _has(first, low) and not _has(r"\b(?:interest(?:ed)?\s+nahi|not\s+interested|call\s+mat|phone\s+mat)\b", low):
+        return True                                   # "yeh mera first loan hai, koi CIBIL nahi": they want this loan
+    if asked not in ("existing_loans", "existing_loan_amount", "existing_emi"):
+        return False
+    return _has(r"\b(?:koi|aur|doosra|dusra|abhi\s+to|abhi\s+toh)\b", low) and not _has(r"\b(?:interest(?:ed)?\s+nahi|not\s+interested|call\s+mat|phone\s+mat|mujhe\s+(?:yeh\s+|ye\s+)?loan\s+nahi\s+chahiye)\b", low)
+
+
 def all_lines() -> list:
     return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
 
