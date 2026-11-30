@@ -249,6 +249,48 @@ def local_fact(key: str, lang: str = "hi") -> str:
         return ""
 
 
+# ------------------------------------------------------------------ "bas, ab phone rakh do": the call ends, at any step
+_PUT_DOWN = r"(?:rakh\s*(?:do|dijiye|dijie|dena|deta|deti|dete|raha|rahi|rahe|rha|rhi|lo|lijiye|diya\s+jaye)|rakhiye|rakho|rakhta|rakhti|rakhte|rakhu\w*|rakhoon\w*|kaat\w*|kat\s*(?:do|karo|kar|dijiye|dena|deta|deti|raha|rahi)|cut\w*|band\s+(?:karo|kar\s*(?:do|dijiye|dena|dete|deta|deti|raha|rahi)|kariye|kijiye)|disconnect\w*|muko|mooko|melo|mel\s*do)"
+_END_CALL = (
+    # "ab aap phone rakh do", "call kaat dijiye", "main phone rakhta hoon"
+    rf"\b(?:phone|fon|fone|call|kol|line)\b(?:\s+(?:ko|ab|aap|ko\s+ab|please|to|toh))*\s+{_PUT_DOWN}\b",
+    rf"\b{_PUT_DOWN}\s+(?:ab\s+)?(?:aap\s+)?(?:phone|fon|call)\b",
+    # the listener writes "phone rakh" as "phone tak" / "phone rak"
+    r"\bab\s+(?:aap\s+)?(?:phone|fon|call)\s+(?:tak|rak|rakh)\b",
+    # "bas itni hi baat karni thi"
+    r"\b(?:bas|sirf)\s+(?:itni|itnee|itna|itti|yahi|yehi)\s+(?:hi\s+|si\s+)?(?:baat|bat)\b|\b(?:itni|itnee|itti)\s+hi\s+(?:baat|bat)\s+(?:karni|karna|karnee|thi|hai|he)\b",
+    # "mujhe aage / aur baat nahi karni"
+    r"\b(?:aur|aage|ab|jyada|zyada)\s+(?:\w+\s+){0,2}?(?:baat|bat)\s+(?:nahi|nahin|nai)\s+(?:karni|karna|karunga|karungi|karnee)\b",
+    # "jo jankari chahiye thi woh mil gayi"
+    r"\b(?:jo|jitni|jitna)\b.{0,25}\b(?:jaa?n?kaa?ri|information|jaanna|janna|poochna|puchna)\b.{0,35}\b(?:mil\s*(?:gayi|gai|gaya|gyi|chuki|chuka)|le\s+(?:li|liya)|ho\s+(?:gayi|gai|gaya)|de\s+(?:di|diya))\b",
+    # English
+    r"\b(?:hang\s+up|end\s+(?:the|this)\s+call|disconnect\s+(?:the\s+)?call|that'?s\s+all\s+i\s+(?:needed|wanted)|i\s+am\s+done|i'?m\s+done)\b",
+)
+# "that is all, finished": only when the whole sentence is made of such words (so "bas do lakh" or "do saal ho gaya" is never this)
+_DONE_ONLY = r"(?:(?:bas|ji|haan|han|ha|nahi|nahin|nai|no|ok|okay|theek|thik|hai|he|accha|acha|achha|chalo|chaliye|bhai|sir|madam|ab|mera|meri|mere|kaam|baat|itna|itni|hi|tha|thi|thank|thanks|you|dhanyavad|dhanyavaad|dhanyawad|shukriya)\s+)*"
+_DONE_PHRASE = r"(?:bas\s+(?:ho\s+(?:gaya|gya|gayi|gai)|itna\s+hi|itni\s+hi|itna\s+kaafi|kaafi\s+hai|rehne\s+do)|ho\s+(?:gaya|gya)\s+bas|kaam\s+ho\s+(?:gaya|gya)|baat\s+(?:khatam|khatm|ho\s+gayi|ho\s+gai|poori\s+ho\s+gayi))"
+_KEEP_ON = (r"\b(?:mat|na\s+(?:rakh|kaat)|nahi\s+(?:rakh\w*|kaat\w*|katna|rakhna|band)|ruko|rukiye|ruk\s+jao|hold|ek\s+(?:minute|min|second)|abhi\s+nahi|kyun|kyu|kyon|dobara|phir\s+se|fir\s+se)\b"
+            r"|\b(?:band|cut|kat|kaat)\w*\s+(?:ho\s+)?(?:gaya|gayi|gai|tha|thi|jata|jati|raha\s+hai|rahi\s+hai)\b|\b(?:phone|call)\s+(?:band|cut)\s+(?:tha|thi|hai\s+mera)\b|\?")
+
+
+def keeps_call(text: str) -> bool:
+    """"phone mat kaatna", "ek minute ruko", "call cut ho gayi thi", a question: whatever else it says, this is no goodbye."""
+    return _has(_KEEP_ON, re.sub(r"\s+", " ", text.lower()).strip())
+
+
+def wants_to_end(text: str, asked=None, mid_number: bool = False) -> bool:
+    """The customer is finishing the call. Nothing doubtful counts: a plain "theek hai", "nahi" or "bas do lakh" never does."""
+    low = re.sub(r"\s+", " ", text.lower()).strip()
+    if _has(_KEEP_ON, low):
+        return False
+    if any(_has(p, low) for p in _END_CALL):
+        return not _has(r"\b(?:loan|emi|account|khata|card)\b\s+(?:band|cut)", low)
+    if mid_number or asked in ("amount_confirm", "phone_confirm") or re.search(r"\d|\b(?:lakh|laakh|hazaar|hazar|crore|saal|mahine|rupaye|rupye)\b", low):
+        return False                                       # "bas ho gaya" while giving the number means the number is complete
+    words = " ".join(re.findall(r"[a-z]+", low.replace("'", ""))) + " "
+    return re.fullmatch(rf"{_DONE_ONLY}{_DONE_PHRASE}\s+{_DONE_ONLY}", words) is not None
+
+
 def all_lines() -> list:
     return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
 

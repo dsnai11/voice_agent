@@ -742,7 +742,10 @@ class Flow:
                 return intents.NO_THANKS_LINE
 
         # --- the caller wants to end the call: say one closing line; the server then plays the thank-you and the call ends
-        if re.search(END_NOW, low) or (self.done and (ask.says_finished(text) or re.search(END_DONE, low) and not looks_like_question(text))):
+        ending = ask.wants_to_end(text, self.asked, mid_number=self.asked == "phone" and bool(self.phone_buf))          # "ab aap phone rakh do", at any step
+        stays = ask.keeps_call(text)                                                              # "call cut ho gayi thi", "ek minute ruko"
+        about_them = bool(re.search(r"\b(?:saal|mahine|lakh|laakh|hazaar|hazar|kamata|kamati|salary|income)\b", low))      # "do saal ho gaya" is not "I am done"
+        if (re.search(END_NOW, low) and not stays) or ending or (self.done and not stays and (ask.says_finished(text) or re.search(END_DONE, low) and not about_them and not looks_like_question(text))):
             c.finished = True
             if self.done:
                 return "ठीक है जी, आपकी जानकारी नोट हो गई है और हमारी टीम जल्दी आपसे संपर्क करेगी।"
