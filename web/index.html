@@ -371,6 +371,31 @@
   body[data-state="speaking"] .holo svg.fx { --pace: .48; }
   body[data-state="speaking"] .fx-talk { animation: fx-talk 1.1s ease-out infinite; } @keyframes fx-talk { 0% { opacity: 0; transform: translateX(-6px) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(22px) scale(1.25); } }
   body[data-state="listening"] .fx-ear { stroke: #55f0b4; stroke-width: 7; animation-duration: 1.1s; }
+  /* ---- the robot reacts to the voices: --voice is 0..1, set by the same measurement that draws the sound wave ---- */
+  .holo { --voice: 0; --tone: #6fd6ff; }
+  body[data-state="listening"] .holo { --tone: #55f0b4; }
+  body[data-state="thinking"] .holo, body[data-state="preparing"] .holo, body[data-state="connecting"] .holo { --tone: #ffc457; }
+  .holo .botbox { -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(transparent, #000 3%, #000 93%, transparent); -webkit-mask-composite: source-in;
+                  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent), linear-gradient(transparent, #000 3%, #000 93%, transparent); mask-composite: intersect; }
+  .fx-voiceglow { opacity: calc(var(--voice) * .55); transform: scale(calc(.82 + var(--voice) * .3)); }
+  .fx-bars { opacity: 0; transition: opacity .35s; }
+  body[data-state="speaking"] .fx-bars, body[data-state="listening"] .fx-bars { opacity: .95; }
+  .fx-bars .fx-eq { fill: var(--tone); transform-origin: 50% 100%; transform: scaleY(calc(.08 + var(--voice) * var(--k) * 1.5)); }
+  .fx-think { fill: none; stroke: #ffd27a; stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 60 104; opacity: 0; transition: opacity .25s; }
+  body[data-state="thinking"] .fx-think, body[data-state="preparing"] .fx-think, body[data-state="connecting"] .fx-think { opacity: .95; animation: fx-think 1.1s linear infinite; }
+  @keyframes fx-think { to { stroke-dashoffset: -656; } }
+  .botstate { display: flex; align-items: center; gap: 9px; margin-top: 10px; padding: 6px 16px; border-radius: 999px; font-size: .78rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase;
+              color: var(--tone); border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); background: rgba(8,20,52,.75);
+              box-shadow: 0 0 calc(10px + var(--voice) * 26px) -6px var(--tone); transition: color .3s, border-color .3s; }
+  .botstate i { width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 10px var(--tone); transform: scale(calc(1 + var(--voice) * .9)); }
+  .botstate span::after { content: "Ready"; }
+  body[data-state="connecting"] .botstate span::after { content: "Connecting"; }
+  body[data-state="listening"] .botstate span::after { content: "Listening"; }
+  body[data-state="thinking"] .botstate span::after, body[data-state="preparing"] .botstate span::after { content: "Thinking"; }
+  body[data-state="speaking"] .botstate span::after { content: "Speaking"; }
+  body[data-state="complete"] .botstate span::after, body[data-state="ended"] .botstate span::after { content: "Call ended"; }
+  .holo .robot, .holo .botbox .robot { max-height: none; }
+  .holo .tag { position: relative; z-index: 3; margin-bottom: 30px; text-shadow: 0 0 8px #050a1c, 0 0 3px #050a1c; }      /* she floats upwards: keep her clear of the title */
 </style>
 </head>
 <body data-state="idle">
@@ -392,10 +417,13 @@
           <clipPath id="fxVisor"><path d="M216 104 Q262 90 356 98 L355 134 Q300 146 219 136 Z"/></clipPath>
         </defs>
         <ellipse class="fx-pad" cx="278" cy="486" rx="120" ry="34" fill="url(#fxGlow)"/>
+        <ellipse class="fx-voiceglow" cx="272" cy="300" rx="210" ry="230" fill="url(#fxGlow)"/>
+        <ellipse class="fx-think" cx="283" cy="128" rx="118" ry="112"/>
         <ellipse class="fx-ripple" cx="270" cy="505" rx="190" ry="52"/>
         <ellipse class="fx-ripple" cx="270" cy="505" rx="190" ry="52" style="animation-delay:-1.1s"/>
         <ellipse class="fx-ripple" cx="270" cy="505" rx="190" ry="52" style="animation-delay:-2.2s"/>
         <ellipse class="fx-orbit" cx="270" cy="506" rx="171" ry="43"/>
+        <g class="fx-bars"><rect class="fx-eq" x="74" y="452" width="7" height="58" rx="3.5" style="--k:0.76;animation-delay:-0.00s"/><rect class="fx-eq" x="80" y="458" width="7" height="58" rx="3.5" style="--k:0.86;animation-delay:-0.14s"/><rect class="fx-eq" x="88" y="464" width="7" height="58" rx="3.5" style="--k:0.87;animation-delay:-0.27s"/><rect class="fx-eq" x="99" y="469" width="7" height="58" rx="3.5" style="--k:0.75;animation-delay:-0.41s"/><rect class="fx-eq" x="113" y="474" width="7" height="58" rx="3.5" style="--k:0.94;animation-delay:-0.55s"/><rect class="fx-eq" x="128" y="479" width="7" height="58" rx="3.5" style="--k:0.63;animation-delay:-0.69s"/><rect class="fx-eq" x="146" y="483" width="7" height="58" rx="3.5" style="--k:0.99;animation-delay:-0.82s"/><rect class="fx-eq" x="166" y="487" width="7" height="58" rx="3.5" style="--k:0.49;animation-delay:-0.06s"/><rect class="fx-eq" x="186" y="489" width="7" height="58" rx="3.5" style="--k:1.00;animation-delay:-0.20s"/><rect class="fx-eq" x="208" y="492" width="7" height="58" rx="3.5" style="--k:0.55;animation-delay:-0.33s"/><rect class="fx-eq" x="231" y="493" width="7" height="58" rx="3.5" style="--k:0.97;animation-delay:-0.47s"/><rect class="fx-eq" x="255" y="494" width="7" height="58" rx="3.5" style="--k:0.69;animation-delay:-0.61s"/><rect class="fx-eq" x="278" y="494" width="7" height="58" rx="3.5" style="--k:0.91;animation-delay:-0.74s"/><rect class="fx-eq" x="302" y="493" width="7" height="58" rx="3.5" style="--k:0.81;animation-delay:-0.88s"/><rect class="fx-eq" x="325" y="492" width="7" height="58" rx="3.5" style="--k:0.82;animation-delay:-0.12s"/><rect class="fx-eq" x="347" y="489" width="7" height="58" rx="3.5" style="--k:0.90;animation-delay:-0.26s"/><rect class="fx-eq" x="367" y="487" width="7" height="58" rx="3.5" style="--k:0.70;animation-delay:-0.39s"/><rect class="fx-eq" x="387" y="483" width="7" height="58" rx="3.5" style="--k:0.97;animation-delay:-0.53s"/><rect class="fx-eq" x="405" y="479" width="7" height="58" rx="3.5" style="--k:0.57;animation-delay:-0.67s"/><rect class="fx-eq" x="420" y="474" width="7" height="58" rx="3.5" style="--k:1.00;animation-delay:-0.80s"/><rect class="fx-eq" x="434" y="469" width="7" height="58" rx="3.5" style="--k:0.47;animation-delay:-0.04s"/><rect class="fx-eq" x="445" y="464" width="7" height="58" rx="3.5" style="--k:0.99;animation-delay:-0.18s"/><rect class="fx-eq" x="453" y="458" width="7" height="58" rx="3.5" style="--k:0.61;animation-delay:-0.31s"/><rect class="fx-eq" x="459" y="452" width="7" height="58" rx="3.5" style="--k:0.95;animation-delay:-0.45s"/></g>
         <circle class="fx-bit" cx="265" cy="465" r="3.4" style="animation-duration:3.8s;animation-delay:-4.3s"/><circle class="fx-bit" cx="198" cy="441" r="3.4" style="animation-duration:4.2s;animation-delay:-4.0s"/><circle class="fx-bit" cx="174" cy="458" r="2.8" style="animation-duration:3.0s;animation-delay:-2.7s"/><circle class="fx-bit" cx="377" cy="474" r="1.8" style="animation-duration:4.1s;animation-delay:-2.0s"/><circle class="fx-bit" cx="265" cy="471" r="2.2" style="animation-duration:4.2s;animation-delay:-4.2s"/><circle class="fx-bit" cx="166" cy="433" r="1.8" style="animation-duration:3.1s;animation-delay:-1.2s"/><circle class="fx-bit" cx="157" cy="459" r="2.8" style="animation-duration:3.7s;animation-delay:-4.2s"/><circle class="fx-bit" cx="282" cy="444" r="2.8" style="animation-duration:3.9s;animation-delay:-3.3s"/><circle class="fx-bit" cx="267" cy="471" r="2.8" style="animation-duration:3.7s;animation-delay:-2.8s"/><circle class="fx-bit" cx="388" cy="435" r="2.8" style="animation-duration:3.4s;animation-delay:-1.1s"/><circle class="fx-bit" cx="223" cy="431" r="1.8" style="animation-duration:4.1s;animation-delay:-0.5s"/><circle class="fx-bit" cx="177" cy="448" r="3.4" style="animation-duration:2.8s;animation-delay:-0.1s"/><circle class="fx-bit" cx="325" cy="430" r="2.2" style="animation-duration:3.1s;animation-delay:-4.6s"/><circle class="fx-bit" cx="270" cy="454" r="3.4" style="animation-duration:3.7s;animation-delay:-2.8s"/><circle class="fx-bit" cx="200" cy="473" r="2.8" style="animation-duration:3.5s;animation-delay:-1.6s"/><circle class="fx-bit" cx="153" cy="456" r="1.8" style="animation-duration:2.9s;animation-delay:-3.5s"/><circle class="fx-bit" cx="152" cy="433" r="3.4" style="animation-duration:4.7s;animation-delay:-0.9s"/><circle class="fx-bit" cx="293" cy="442" r="3.4" style="animation-duration:3.9s;animation-delay:-4.9s"/><circle class="fx-bit" cx="346" cy="438" r="3.4" style="animation-duration:4.3s;animation-delay:-0.6s"/><circle class="fx-bit" cx="257" cy="443" r="1.8" style="animation-duration:3.3s;animation-delay:-4.9s"/><circle class="fx-bit" cx="355" cy="467" r="2.8" style="animation-duration:5.2s;animation-delay:-0.1s"/><circle class="fx-bit" cx="197" cy="455" r="1.8" style="animation-duration:2.7s;animation-delay:-0.7s"/><circle class="fx-bit" cx="263" cy="446" r="1.8" style="animation-duration:4.6s;animation-delay:-1.6s"/><circle class="fx-bit" cx="225" cy="454" r="1.8" style="animation-duration:2.8s;animation-delay:-1.0s"/><circle class="fx-bit" cx="312" cy="445" r="1.8" style="animation-duration:4.2s;animation-delay:-1.9s"/><circle class="fx-bit" cx="266" cy="438" r="3.4" style="animation-duration:4.8s;animation-delay:-0.7s"/>
         <path class="fx-wire" d="M8 207 H44 L58 220 H86" style="animation-delay:-0.0s"/><path class="fx-wire" d="M6 240 H66 L84 256 H112" style="animation-delay:-0.7s"/><path class="fx-wire" d="M20 292 H48 L70 312 H108" style="animation-delay:-1.4s"/><path class="fx-wire" d="M4 418 H42 L62 405 H96" style="animation-delay:-2.1s"/><path class="fx-wire" d="M14 505 H52 L78 478 H120" style="animation-delay:-2.8s"/>
         <circle class="fx-icon" cx="116" cy="44" r="36"/>
@@ -412,6 +440,7 @@
         <path class="fx-talk" d="M360 150 Q382 180 360 210" style="animation-delay:.36s"/>
       </svg>
     </div></div>
+    <div class="botstate"><i></i><span></span></div>
   </aside>
   <section class="card call-panel rise d2">
     <div class="stage">
@@ -938,6 +967,7 @@ $("callBtn").onclick = () => (ws ? hangUp() : startCall());
     if (playing && outWave) { outWave.getByteTimeDomainData(data); let q = 0; for (let i = 0; i < outWave.fftSize; i++) { const v = (data[i] - 128) / 128; q += v * v; } now = Math.min(1, Math.sqrt(q / outWave.fftSize) * 4.5); }
     else if (micStream && !micMuted) now = Number(document.documentElement.style.getPropertyValue("--lvl")) || 0;
     level += (now - level) * 0.35; frame++;
+    document.querySelector(".holo")?.style.setProperty("--voice", (ws ? level : 0).toFixed(3));      // the robot moves with the real voice
     const w = cv.clientWidth, h = cv.clientHeight, d = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
