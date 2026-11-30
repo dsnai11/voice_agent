@@ -122,6 +122,8 @@ NUM.update({"ikkis": 21, "ikis": 21, "bais": 22, "baais": 22, "baees": 22, "baae
 NUM.update({"bis": 20, "ties": 23, "untis": 29, "tis": 30, "untaalis": 39, "taintaalis": 43, "chhavaalis": 44, "paintaalis": 45, "saintaalis": 47, "adtaalis": 48,
             "unachaas": 49, "unachas": 49, "chaubin": 54, "sattaavan": 57, "atthaavan": 58, "sirsath": 67, "behtar": 72, "pachahattar": 75, "sathattar": 77, "unaasi": 79,
             "bayaasi": 82, "sattaasi": 87, "atthaasi": 88, "navaasi": 89, "nambe": 90, "panchaanve": 95, "panchanve": 95, "sattaanve": 97, "chhahattar": 76, "chhahatar": 76})
+# Gujarati and Marwari number words as the listener writes them ("trees hazaar" was read as 1,000)
+NUM.update({"vis": 20, "vish": 20, "trees": 30, "treez": 30, "chaalis": 40, "chaalees": 40, "sittar": 70, "sittair": 70, "sitter": 70, "ensi": 80, "ainsi": 80, "pandara": 15, "pandra": 15})
 MULT = {"sau": 100, "hundred": 100, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "thousand": 1000, "k": 1000, "lakh": 100000, "laakh": 100000,
         "lac": 100000, "lacs": 100000, "lakhs": 100000, "laakhon": 100000, "crore": 10_000_000, "karod": 10_000_000, "cr": 10_000_000}
 YES = {"haan", "han", "ha", "haa", "hanji", "haanji", "haji", "ji", "yes", "yeah", "yep", "theek", "thik", "sahi", "bilkul", "correct", "right", "ok", "okay", "okey",
@@ -329,7 +331,7 @@ def yes_no(text: str):
 
 
 # words that are never part of a person's name: a sentence leaving only these has no name in it
-_NOT_NAME = set("""kya kyun kyu kyo kyon kaise kaisa kitna kitni kitne kaun kon kahan kaha kab kis loan lone chahiye chahie chaiye chaahiye batao bataiye bataye bata batana batayein bataunga bataungi
+_NOT_NAME = set("""maine mene mainne mane mne mhane mhaane mhe tame tamne humne apne apan sabse yahan wahan kya kyun kyu kyo kyon kaise kaisa kitna kitni kitne kaun kon kahan kaha kab kis loan lone chahiye chahie chaiye chaahiye batao bataiye bataye bata batana batayein bataunga bataungi
 boliye bolo bol aap aapka aapki aapke apka apki tum tumhara tumhari tera teri apna apni company branch interest byaj emi zaroori jaruri personal salary payday business home gold vehicle
 hello hallo theek thik ruko ruk minute pehle pahle likh lijiye likhiye likho likhen he mera meraa meri mere hamara my naam nam name poora pura full kehte kahte bolte kehve kehwe ye yeh woh wo
 nahi nahin nai nhi no not sir madam rate kar karo karna karni do dena dijiye de den sun suno suniye haan han ha ji accha achha acha ok okay matlab wala wali hai hain ho hoon hun hu tha thi
@@ -388,7 +390,7 @@ def parse_name(text: str, strict: bool):
         toks = _name_tokens(m.group(1)) if m else []
         if toks and not set(toks) & {"fine", "busy", "good", "here", "interested", "looking", "salaried", "employed", "working", "student", "driving", "sorry", "ready"}:
             return " ".join(toks).title()
-    if strict and len(t.split()) <= 6:                            # only the name, perhaps with "ji" or "likh lijiye"
+    if strict and len(t.split()) <= 6 and not re.search(r"\b(?:loan|lone|chahiye|chaahiye|chaije|joiye|chahie|rupaye|rupya|lakh|hazaar)\b", t):                            # only the name, perhaps with "ji" or "likh lijiye"
         bare = re.sub(_NAME_TAIL, "", re.sub(_NAME_LEAD, "", re.sub(r"[^a-z ]", " ", t).strip() + " ").strip())
         if 0 < len(bare.split()) <= 4 and not re.search(rf"\b{word}\b", bare):
             toks = _name_tokens(bare)
@@ -549,15 +551,18 @@ def speak_time(text: str) -> str:
         out.append("एक घंटे बाद")
     elif re.search(r"\b(do|2|two)\s*ghant|\btwo\s*hours?", low):
         out.append("दो घंटे बाद")
-    for ws, hi in ((("abhi", "now"), "अभी"), (("aaj", "today"), "आज"), (("kal", "kaal", "tomorrow"), "कल"), (("parso", "parson"), "परसों"),
-                   (("subah", "morning", "savere"), "सुबह"), (("dopahar", "dophar", "afternoon"), "दोपहर"), (("shaam", "sham", "evening"), "शाम"),
+    for ws, hi in ((("abhi", "now"), "अभी"), (("aaj", "today"), "आज"), (("kal", "kaal", "kaale", "tomorrow"), "कल"), (("parso", "parson"), "परसों"),
+                   (("subah", "morning", "savere", "sawere", "savare", "sawar"), "सुबह"), (("dopahar", "dophar", "afternoon"), "दोपहर"), (("shaam", "sham", "evening"), "शाम"),
                    (("raat", "night"), "रात")):
         if words & set(ws):
             out.append(hi)
     m = re.search(r"\b(\d{1,2}|ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|gyarah|barah)\s*baje", low) or re.search(r"\b(\d{1,2})(?::\d\d)?\s*(?:am|pm|a\.m\.|p\.m\.|o'?clock)", low)
+    english = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+    if not m:
+        m = re.search(rf"\b({'|'.join(english)})\s*(?:am|pm|a\.m\.|p\.m\.|o'?\s*clock)\b", low)
     if m:
         n = m.group(1)
-        out.append(f"{n if n.isdigit() else NUM.get(n, '')} बजे")
+        out.append(f"{n if n.isdigit() else english.get(n) or NUM.get(n, '')} बजे")
     if out and re.search(r"\b(?:kal|kaal|parson?|aaj|shaam|sham|subah|dopahar|raat|baje)\s+(?:ke\s+)?baad\b", low):
         out.append("के बाद")
     if out and re.search(r"\bkabhi\s+bhi\b|\bany\s*time\b", low):
@@ -891,6 +896,8 @@ class Flow:
         hit, key = (False, None) if forced else ask.topic_of(text)
         if hit:
             entry = replybank.entry(key) if key else {"reply": UNSURE}
+            if key == "emi_amount" and entry:
+                entry = dict(entry, reply=ask.EMI_LINE)
             if key == "how_apply" and entry:                                  # mid-call she already has the name
                 entry = dict(entry, reply=voice.split_sentences(entry["reply"])[0])
             if entry:

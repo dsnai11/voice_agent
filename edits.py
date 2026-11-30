@@ -87,8 +87,8 @@ def identity(text: str) -> list:
 
 # ------------------------------------------------------------------ a loan already running
 _LOAN_WORD = r"\b(?:emi'?s?|e\s*m\s*i|kist|kisht|loan|lone)\b|ईएमआई|किस्त|लोन"
-_RUNNING = r"\bchal\s*(?:raha|rahi|rahe|rha|rhi)\b|\bchalu\b|\bpehle\s+se\b|\ble\s+rakh\w*\b|\bliya\s+hua\b|\b(?:emi|kist|loan)\s+(?:bhi|aur)\s+(?:hai|he)\b|\b(?:ek|do|teen)\s+(?:aur\s+)?(?:emi|loan|kist)\s+(?:bhi\s+)?(?:hai|he)\b|\bbhar\s+rah[aei]\b"
-_NOT_RUNNING = r"\b(?:nahi|nahin|nai|nhi)\b[^.?]{0,14}\bchal|\bchal\w*\s+(?:nahi|nahin)\b|\b(?:emi|loan|kist)\s+(?:koi\s+)?(?:bhi\s+)?(?:nahi|nahin)\b|\bkoi\s+(?:bhi\s+)?(?:emi|loan|kist)\s+(?:nahi|nahin)\b|\b(?:band|khatam|poora|pura)\s+ho\s+(?:gaya|gayi|chuka|chuki)\b"
+_RUNNING = r"\b(?:emi|loan)s?\s+(?:is\s+|are\s+)?(?:currently\s+|still\s+|also\s+|already\s+)?running\b|\brunning\s+(?:emi|loan)s?\b|\bi\s+(?:also\s+|already\s+)?have\s+(?:one|a|an|another|two|three)\s+(?:more\s+|other\s+)?(?:emi|loan)\b(?!\s+(?:question|query|doubt|requirement|need|request))|\bchal\s*(?:raha|rahi|rahe|rha|rhi)\b|\bchalu\b|\bpehle\s+se\b|\ble\s+rakh\w*\b|\bliya\s+hua\b|\b(?:emi|kist|loan)\s+(?:bhi|aur)\s+(?:hai|he)\b|\b(?:ek|do|teen)\s+(?:aur\s+)?(?:emi|loan|kist)\s+(?:bhi\s+)?(?:hai|he)\b|\bbhar\s+rah[aei]\b"
+_NOT_RUNNING = r"\bno\s+(?:other\s+)?(?:emi|loan)s?\s+(?:is\s+|are\s+)?(?:currently\s+)?running\b|\b(?:emi|loan)s?\s+(?:is|are)\s+not\s+running\b|\bnot\s+running\s+any\b|\b(?:nahi|nahin|nai|nhi)\b[^.?]{0,14}\bchal|\bchal\w*\s+(?:nahi|nahin)\b|\b(?:emi|loan|kist)\s+(?:koi\s+)?(?:bhi\s+)?(?:nahi|nahin)\b|\bkoi\s+(?:bhi\s+)?(?:emi|loan|kist)\s+(?:nahi|nahin)\b|\b(?:band|khatam|poora|pura)\s+ho\s+(?:gaya|gayi|chuka|chuki)\b"
 _NOT_A_LOAN_RUNNING = r"\b(?:process|application|apply|file|approval|baat|verification|enquiry|inquiry)\b"
 
 

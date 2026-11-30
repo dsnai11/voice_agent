@@ -102,9 +102,53 @@ _TOPICS = (
 )
 
 
+# the saved questions are in Hindi-like Roman letters, so a question asked in English is matched here (None = nothing approved)
+_ENGLISH = (
+    (None, r"\b(?:farmers?|women|woman|ladies|students?)\b"),
+    ("otp_safety", r"\b(?:otp|password|cvv)\b|\bmy pin\b"),
+    ("data_safety", r"\b(?:data|details|information|documents)\b.{0,20}\b(?:safe|secure|private|protected)\b|\bprivacy\b"),
+    ("payment_how", r"\bhow\s+(?:do|can|should|will)\s+i\s+(?:pay|repay)\b|\bpay\s+(?:my|the)\s+(?:emi|instal\w*)\b"),
+    ("emi_bounce_effect", r"\bemi\b.{0,25}\b(?:late|bounce\w*|miss\w*)\b|\b(?:late|miss\w*)\b.{0,15}\bemi\b"),
+    ("what_is_emi", r"\bwhat\s+(?:is|does)\s+(?:an?\s+)?emi\b(?!\s+(?:on|for|of))|\bmeaning\s+of\s+emi\b"),
+    ("emi_amount", r"\bmy\s+emi\b|\bhow\s+much\b.{0,20}\bemi\b|\bemi\b.{0,20}\b(?:will|would)\s+(?:be|i)\b|\bcalculate\b.{0,15}\bemi\b"),
+    ("prepayment", r"\b(?:close|foreclose|prepay|pay\s+off|repay)\w*\b.{0,30}\b(?:early|before|earlier|in\s+advance)\b|\bforeclos\w*\b|\bpre-?payment\b"),
+    ("processing_fee", r"\bprocessing\s+(?:fee|charge)s?\b|\b(?:what|any)\b.{0,20}\b(?:fees?|charges)\b|\bfees?\s+(?:and\s+charges|for\s+the\s+loan)\b"),
+    ("interest_rate", r"\binterest\s+rate\b|\brate\s+of\s+interest\b|\bhow\s+much\s+interest\b"),
+    ("tenure", r"\btenure\b|\brepayment\s+period\b|\bhow\s+(?:long|many\s+months|many\s+years)\b.{0,30}\b(?:repay|pay\s+back|pay\s+it)\b|\bloan\s+(?:duration|period)\b"),
+    ("disbursal_time", r"\bhow\s+(?:much\s+time|long|soon|many\s+days)\b.{0,40}\b(?:get|receive|disburs\w*|approv\w*|take)\b|\bwhen\s+will\s+i\s+get\b"),
+    ("will_i_get_loan", r"\bguarantee[d]?\b(?!\s+or)|\bwill\s+i\s+(?:definitely\s+)?get\s+(?:the|a|this)\s+loan\b|\bwill\s+my\s+loan\s+be\s+(?:approved|sanctioned)\b|\bis\s+(?:it|my\s+loan)\s+(?:sure|confirmed)\b"),
+    ("guarantor", r"\bguarantor\b|\bcollateral\b|\bmortgage\b.{0,20}\b(?:need|require)\w*"),
+    ("low_cibil", r"\b(?:low|bad|poor)\s+(?:cibil|credit)\b|\b(?:cibil|credit)\s+score\b.{0,20}\b(?:low|bad|poor)\b"),
+    ("age_limit", r"\bage\s+limit\b|\bmy\s+age\b|\bhow\s+old\s+(?:do|should|must)\s+i\b"),
+    ("eligibility", r"\beligib\w*\b|\bminimum\s+(?:salary|income)\b|\bwho\s+can\s+apply\b"),
+    ("how_much_loan", r"\bhow\s+much\s+(?:loan|amount|money)\b.{0,25}\b(?:can|will)\s+i\s+get\b|\bmaximum\s+(?:loan|amount)\b"),
+    ("products_offered", r"\b(?:which|what)\s+(?:kinds?\s+of\s+|types?\s+of\s+)?loans\b|\b(?:other|more)\s+loans\b|\bdo\s+you\s+(?:give|offer|provide)\s+(?:a\s+)?(?:home|business|vehicle|car|gold)\s+loans?\b"),
+    ("company_doing", r"\bhow\s+old\s+is\s+(?:your|the)\s+company\b|\bsince\s+when\b|\bhow\s+long\s+has\s+(?:your|the)\s+company\b"),
+    ("number_source", r"\b(?:where|how)\s+did\s+you\s+get\s+my\s+number\b"),
+    ("office_info", r"\b(?:office|branch)\s+(?:timings?|hours)\b|\bopening\s+hours\b|\bwhat\s+time\b.{0,20}\b(?:office|branch)\b"),
+    ("documents", r"\b(?:what|which)\s+(?:all\s+)?documents?\b"),
+    ("how_apply", r"\bhow\s+(?:do|can|should)\s+i\s+apply\b"),
+)
+_ENGLISH_ASK = r"\b(?:what|how|which|when|where|why|can|could|do|does|is|are|will|would|am|may|tell\s+me)\b"
+_HINDI_WORDS = r"\b(?:hai|hain|kya|kaise|kitna|kitni|kab|mujhe|mera|meri|aap|nahi|chahiye|batao|bataiye|ka|ki|ke)\b"
+
+
+def english_topic(text: str):
+    low = text.lower()
+    if not re.search(_ENGLISH_ASK, low) or re.search(_HINDI_WORDS, low):
+        return False, None
+    for key, pattern in _ENGLISH:
+        if re.search(pattern, low):
+            return True, key
+    return False, None
+
+
 def topic_of(text: str):
     """(True, answer id or None) for a question of one of the kinds above, else (False, None). Only for questions."""
     low = text.lower()
+    hit, key = english_topic(text)
+    if hit:
+        return hit, key
     if not re.search(r"\?|\b(?:kya|kaise|kab|kitn\w*|kaun|kahan|kaha|milega|milegi|milta|milti|hai\s+kya|hoga|chalega)\b", low):
         return False, None
     if re.search(r"\b(?:cibil|sibil|civil|score)\b", low):        # a CIBIL question that also mentions a late EMI stays a CIBIL question
@@ -120,7 +164,7 @@ _END_WORDS = set("""nahi nahin nai nhi no na nope kuch kuchh koi aur bhi ab abhi
 puchha pucha poocha poochha puchna poochna puchhna poochhna puchni poochni puchta puchti puchte poochta poochti poochte puchhta puchhti puchu poochu puchun poochun puchhu pucho poocho puchh pooch puchon puchana poochana pochna pochha pocha puchnaa poochnaa puchu puchunga puchungi poochunga poochungi puchenge poochenge pooch puch puchhunga sawal sawaal saval swal question doubt baat
 karni karna karunga karungi chahiye chahie chaiye theek thik sahi ok okay accha achha acha thank thanks you dhanyavaad dhanyawad dhanyabad dhanyavad dhanyvad dhanyawaad dhanyvaad shukriya namaste bye alvida chalo chaliye rakhta rakhti
 rakhte rakho rakh raha rahi rahe rha rhi gaya gayi gya done finished enough nothing more else that thats all im i am fine good great phone call cut band kar karo kariye kijiye do dijiye
-ruko rehne zaroorat zarurat jarurat madad help information jankari samajh gaya aa""".split())
+ruko rehne sa naa na kai kain kayi kaain koni nathi biju bija doosra dusra puchvu puchvanu poochvu poochvanu puchhvu puchhno puchhnu poochhno pucchno joiti joitu zarur zaroor jaroorat anything ask want to any question questions have dont don't do not i've ive ruko rehne zaroorat zarurat jarurat madad help information jankari samajh gaya aa""".split())
 _SAYS_NO_OR_BYE = r"\b(?:nahi|nahin|nai|nhi|no|nope|nothing|bas|bye|alvida|dhany[aw]?[a-z]*d|shukriya|thanks|thank|done|enough|finished|rakhta|rakhti|rakhte|namaste)\b|\bho\s+gaya\b|\bthat'?s\s+all\b"
 
 
@@ -134,9 +178,10 @@ def says_finished(text: str) -> bool:
         return False
     if re.search(r"\bnahi\s*,|\bno\s*,", text.lower()) and re.search(r"\b(?:puchna|poochna|sawa?al|question)\s+(?:hai|he)\b", low):          # "nahi, ek sawal hai"
         return False
-    if re.search(r"\b(?:ek|do|aur\s+ek|ek\s+aur)\s+(?:sawa?al|question|baat)\b(?!\s+(?:bhi\s+)?nahi)", low):
+    if re.search(r"\b(?:ek|do|aur\s+ek|ek\s+aur|doosra|dusra|biju|bija|another|one\s+more|i\s+have\s+a)\s+(?:sawa?al|question|baat)\b(?!\s+(?:bhi\s+)?nahi)", low):
         return False
-    return all(w in _END_WORDS for w in words)
+    asking = {"kya"} if any(w.startswith(("puch", "pooch", "pucch")) for w in words) else set()          # Marwari "aur kain koni puchhno" arrives as "aur kya nahi ..."
+    return all(w in _END_WORDS or w in asking for w in words)
 
 
 def all_lines() -> list:

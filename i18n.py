@@ -162,7 +162,7 @@ def _branch_sentence(s: str, lang: str):
             "mwr": f"ठीक है सा, लोन री रकम बदळ'र {m[1]} रुपया कर दी है।"}),
         (r"ठीक है जी, महीने की इनकम बदलकर (\d+) रुपये कर दी है।", lambda m: {"en": f"Okay, I have changed the monthly income to {m[1]} rupees.", "gu": f"ઠીક છે જી, મહિનાની આવક બદલીને {m[1]} રૂપિયા કરી દીધી છે.",
             "mwr": f"ठीक है सा, महीना री कमाई बदळ'र {m[1]} रुपया कर दी है।"}),
-        (r"ठीक है जी, आपका नाम बदलकर (.+) कर दिया है।", lambda m: {"en": f"Okay, I have changed your name to {m[1]}.", "gu": f"ઠીક છે જી, તમારું નામ બદલીને {m[1]} કરી દીધું છે.",
+        (r"ठीक है जी, आपका नाम बदलकर (.+) कर दिया है।", lambda m: {"en": f"Okay, I have changed your name to {_roman(m[1])}.", "gu": f"ઠીક છે જી, તમારું નામ બદલીને {gu_script(m[1])} કરી દીધું છે.",
             "mwr": f"ठीक है सा, आपरो नाम बदळ'र {m[1]} कर दियो है।"}),
         (r"ठीक है जी, आपका शहर बदलकर (.+) कर दिया है।", lambda m: {"en": f"Okay, I have changed your city to {m[1]}.", "gu": f"ઠીક છે જી, તમારું શહેર બદલીને {m[1]} કરી દીધું છે.",
             "mwr": f"ठीक है सा, आपरो शहर बदळ'र {m[1]} कर दियो है।"}),
@@ -213,6 +213,14 @@ def _log_missing(s: str, lang: str):
         pass
 
 
+def _roman(name: str) -> str:
+    """The new name in English letters: the caller's own spelling from the form, set just before the reply is translated."""
+    return _CALLER[0] or name
+
+
+_CALLER = [""]
+
+
 def sentence(s: str, lang: str, name: str = "") -> str:
     key = s.strip()
     if not key or lang == "hi":
@@ -230,6 +238,7 @@ def sentence(s: str, lang: str, name: str = "") -> str:
 
 def localize(text: str, lang: str, name: str = "") -> str:
     """The whole reply, sentence by sentence."""
+    _CALLER[0] = name
     if not text or lang == "hi" or lang not in ("en", "gu", "mwr"):
         return text
     return " ".join(sentence(p, lang, name) for p in SPLIT.split(text.strip()) if p.strip())
