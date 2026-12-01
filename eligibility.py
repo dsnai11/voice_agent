@@ -113,7 +113,7 @@ def answer(text: str, loan_type=None):
         aspects = ["all"]
     if not aspects:
         return None
-    product = named or {"business": "business", "vehicle": "vehicle", "personal": "personal", None: "personal", "": "personal"}.get(loan_type, "")
+    product = named or {"business": "business", "vehicle": "vehicle", "personal": "personal", "construction": "construction", "property": "lap", None: "personal", "": "personal"}.get(loan_type, "")
     if not product:
         return None                                      # payday, salary, home, gold: no published rules, handled as before
     if not named and product == "personal" and aspects[0] in ("age", "credit", "income", "all"):

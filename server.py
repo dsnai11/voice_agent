@@ -69,6 +69,10 @@ CONTINUATION_WORDS = {"aur", "ki", "ke", "ka", "ko", "mein", "se", "toh", "to", 
 PHONE_SILENCE_S = float(_setting("PHONE_SILENCE_S", "3.5"))              # while a phone number is half said, wait this long before answering
 HOST = _setting("HOST", "127.0.0.1")                                     # keep local; see notes before exposing
 PORT = int(_setting("PORT", "8000"))
+LAN = _setting("LAN", "0") == "1"                                        # 1 = also open https://<this PC's IP>:LAN_PORT to the local network
+LAN_PORT = int(_setting("LAN_PORT", "8443"))
+LAN_CERT = _setting("LAN_CERT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "lan.crt"))
+LAN_KEY = _setting("LAN_KEY", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "lan.key"))
 FILLER_DELAY_S = float(_setting("FILLER_DELAY_S", "3.0"))                # play a waiting phrase if writing the reply takes longer than this ...
 FILLER_PER_CALL = int(_setting("FILLER_PER_CALL", "1"))                  # ... and at most this many times in one call ("ji, ek minute" everywhere sounded wrong)
 MAX_CALL_S = int(_setting("MAX_CALL_S", "0"))                       # 0 = no limit on how long a call can last
@@ -1254,4 +1258,26 @@ async def ws_call(ws: WebSocket):
 
 if __name__ == "__main__":
     print(f"Open http://{'localhost' if HOST == '127.0.0.1' else HOST}:{PORT}   (VoiceStudio: {VOICESTUDIO_URL})")
-    uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+    if LAN and os.path.exists(LAN_CERT) and os.path.exists(LAN_KEY):
+        # browsers give the microphone only to localhost or https, so the network address is a second, https server
+        import socket
+
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("10.255.255.255", 1))                 # nothing is sent: it only picks the network card's address
+            ip = probe.getsockname()[0]
+        except OSError:
+            ip = "<this PC's IP>"
+        finally:
+            probe.close()
+        print(f"On the local network: https://{ip}:{LAN_PORT}", flush=True)
+
+        async def both():
+            local = uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT, log_level="warning"))
+            network = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=LAN_PORT, log_level="warning", lifespan="off",
+                                                    ssl_certfile=LAN_CERT, ssl_keyfile=LAN_KEY))
+            await asyncio.gather(local.serve(), network.serve())
+
+        asyncio.run(both())
+    else:
+        uvicorn.run(app, host=HOST, port=PORT, log_level="warning")

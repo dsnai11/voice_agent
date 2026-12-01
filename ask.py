@@ -73,24 +73,16 @@ def business_place(text: str) -> str:
     low = text.lower()
     if not re.search(r"\b(?:business|bijness|bizness|dukaan|dukan|shop|factory|vyapar|dhandha)\b", low) or re.search(r"\b(?:branch\w*|office|address|pincode|pin\s*code|kahan|kaha)\b", low):
         return ""
-    parts = [p for p in re.split(r"[,.;]|\b(?:but|lekin|magar|jabki)\b", low) if p.strip()]
-    for i, part in enumerate(parts):
-        if re.search(r"\b(?:business|bijness|bizness|dukaan|dukan|shop|factory|vyapar|dhandha)\b", part):
-            for piece in (part, parts[i + 1] if i + 1 < len(parts) else ""):
-                if re.search(r"\b(?:mein|me|main|may|in)\b", piece):
-                    after = re.split(r"\b(?:business|bijness|bizness|dukaan|dukan|shop|factory|vyapar|dhandha)\b", piece)
-                    for chunk in (after[-1], piece):                   # the place named after the word "business" comes first
-                        place = branches.find_place(chunk)
-                        if place:
-                            return place[0]
-                        state = branches.find_state(chunk)
-                        if state:
-                            return state
-    return ""
+    place = places_said(low)[0]
+    if place:
+        return place
+    after = re.split(r"\b(?:business|bijness|bizness|dukaan|dukan|shop|factory|vyapar|dhandha)\b", low)[-1]
+    return branches.find_state(after) if re.search(r"\b(?:mein|me|main|in)\b", after) else ""
 
 
 # question -> the approved answer that belongs to it (None = nothing approved: she says the team will confirm)
 _TOPICS = (
+    ("company_facts_unknown", r"\b(?:md|m\.d|ceo|cfo|managing\s+director|director|chairman)\b.{0,30}\b(?:naam|name|kaun|kon)\b|\b(?:naam|name|kaun|kon)\b.{0,20}\b(?:md|ceo|managing\s+director|director|chairman)\b"),
     ("website", r"\bweb\s*-?\s*site\b"),
     ("company_deposit", r"\b(?:fd|f\.d\.|fixed\s+deposit|deposit)\b.{0,25}\b(?:karwa\w*|karva\w*|karte|karti|lete|leti|le\s+sakt\w*|jama|rakh\w*|hoti|milti|karaate|karate)\b|\b(?:aap|company)\b.{0,25}\b(?:fd|fixed\s+deposit|deposit)\b"),
     ("company_career", r"\b(?:company|aapke\s+yahan|aapke\s+yaha)\b.{0,25}\b(?:naukri|job|vacancy|hiring)\b|\b(?:naukri|vacancy)\b.{0,20}\b(?:company|aapke\s+yahan)\b"),
@@ -151,12 +143,17 @@ def english_topic(text: str):
     return False, None
 
 
+MD_NAME = r"(?:md|ceo|cfo|director|chairman) ka (?:naam|name) (?:batao|bataiye|bata do|bata dijiye)"
+
+
 def topic_of(text: str):
     """(True, answer id or None) for a question of one of the kinds above, else (False, None). Only for questions."""
     low = text.lower()
     hit, key = english_topic(text)
     if hit:
         return hit, key
+    if re.search(MD_NAME, low):
+        return True, "company_facts_unknown"
     if not re.search(r"\?|\b(?:kya|kaise|kab|kitn\w*|kaun|kahan|kaha|milega|milegi|milta|milti|hai\s+kya|hoga|chalega)\b|\b(?:karte|karti|karate|karaate|karwate|karwaate|karvate|karvaate|lete|leti)\s+(?:ho|hain|hai)\b", low):
         return False, None
     if re.search(r"\b(?:cibil|sibil|civil|score)\b", low):        # a CIBIL question that also mentions a late EMI stays a CIBIL question
@@ -215,7 +212,7 @@ def wants_person(text: str) -> bool:
     return _has(_WANTS_PERSON, low)
 
 
-_OWNER = (r"\b(?:company|compani|kampani|laxmi\s+india|lakshmi\s+india|lifc|iska|uska|iske|aapke\s+yahan)\b[^.?]{0,30}\b(?:owner|ownar|onar|oner|maalik|malik|founder|promoter|sansthapak)\b"
+_OWNER = (r"\b(?:honor|onor)\b[^.?]{0,20}\bka\s+(?:naam|name)\b|\b(?:company|compani|kampani|laxmi\s+india|lakshmi\s+india)\b[^.?]{0,25}\b(?:maanik|manik|maalick|honor|onor)\b|\b(?:company|compani|kampani|laxmi\s+india|lakshmi\s+india|lifc|iska|uska|iske|aapke\s+yahan)\b[^.?]{0,30}\b(?:owner|ownar|onar|oner|maalik|malik|founder|promoter|sansthapak)\b"
           r"|\b(?:owner|ownar|onar|maalik|malik|founder|promoter)\b[^.?]{0,25}\b(?:kaun|kon|ka\s+naam|company|name)\b"
           r"|\b(?:kaun|kon)\b[^.?]{0,25}\b(?:owner|maalik|malik|founder|promoter)\b"
           r"|\b(?:company|compani|kampani|ye|yeh)\b[^.?]{0,25}\b(?:kisne|kis\s+ne|kinne)\b[^.?]{0,20}\b(?:bana\w*|shuru|khol\w*|start)\b|\b(?:kisne|kis\s+ne|kinne)\b[^.?]{0,25}\b(?:bana\w*|shuru|khol\w*|start)\b[^.?]{0,25}\bcompany\b"
@@ -302,8 +299,420 @@ def answers_running_loan(text: str, asked) -> bool:
     return _has(r"\b(?:koi|aur|doosra|dusra|abhi\s+to|abhi\s+toh)\b", low) and not _has(r"\b(?:interest(?:ed)?\s+nahi|not\s+interested|call\s+mat|phone\s+mat|mujhe\s+(?:yeh\s+|ye\s+)?loan\s+nahi\s+chahiye)\b", low)
 
 
+# ------------------------------------------------------------------ visiting the office, the head office, applying, two cities
+TIMING_LINE = "जी, ऑफ़िस सोमवार से शनिवार, सुबह साढ़े नौ से शाम साढ़े छह तक खुला रहता है, और रविवार को बंद रहता है।"
+SUNDAY_LINE = "जी नहीं, रविवार को ऑफ़िस बंद रहता है।"
+OPEN_DAYS_LINE = "बाकी दिन, सोमवार से शनिवार, सुबह साढ़े नौ से शाम साढ़े छह तक खुला रहता है।"
+VISIT_LINE = "आप इसी समय में आ सकते हैं, और आने से पहले टोल-फ्री नंबर एक आठ शून्य शून्य, एक दो एक, सात सात चार सात पर पक्का कर लीजिए।"
+TWO_CITIES_LINE = "आप रहते एक शहर में हैं और काम या बिज़नेस दूसरे शहर में है, इससे लोन में कोई दिक्कत होगी या नहीं, ये टीम कन्फ़र्म करके बताएगी।"
+HEARD_BUSINESS_LINE = "माफ़ कीजिए, अब मैंने नोट कर लिया कि आप अपना बिज़नेस करते हैं।"
+
+_PLACE_TO_VISIT = r"\b(?:office|ofis|branch\w*|shakha|daftar|visit|vahaan|wahan|vahan)\b"
+_WHEN = r"\b(?:time|timing\w*|taim|samay|kab|kitne\s+baje|baje|sunday|saturday|ravivaa?r|itvaa?r|itwar|shanivaa?r|chhutti|holiday)\b|\bkhul\w*\b|\bband\s+(?:hota|rehta|rahta)"
+
+
+def visit_lines(text: str, asked=None) -> list:
+    """"kis time branch jaun?", "Sunday ko khula rehta hai?", "kal office visit kar sakti hoon?" -> the timing (and Sunday) lines."""
+    low = text.lower()
+    if re.search(r"\b(?:call|phone|emi|loan\s+kab|kab\s+tak\s+(?:loan|paisa)|kitne\s+din)\b", low):
+        return []
+    sunday = re.search(r"\b(?:sunday|ravivaa?r|itvaa?r|itwar)\b", low) is not None
+    asks = re.search(r"\?|\b(?:kya|kab|kis|kitne|batao|bataiye|chahiye|sakt[aei]|jaun|jau|jaaun|timing\w*|what|when|can)\b", low) is not None
+    visiting = re.search(r"\bvisit\b.{0,25}\bsakt\w*|\b(?:office|branch)\b.{0,30}\b(?:aa\s+sakt\w*|aaun|aau)\b|\b(?:aa\s+sakt\w*|visit)\b.{0,25}\b(?:office|branch)\b", low) is not None
+    timing = re.search(_WHEN, low) is not None and (re.search(_PLACE_TO_VISIT, low) is not None or sunday and re.search(r"\bkhul\w*|\bband\b|\btime", low) is not None)
+    if not asks or not (timing or visiting) or (asked == "callback_time" and not re.search(_PLACE_TO_VISIT, low) and not sunday):
+        return []
+    if sunday:
+        return [SUNDAY_LINE, OPEN_DAYS_LINE]
+    return [TIMING_LINE, VISIT_LINE]
+
+
+_HEAD_OFFICE = r"\b(?:head|had|hed|main|corporate)\s*(?:office|ofis)\b|मुख्य\s+(?:ऑफिस|ऑफ़िस|कार्यालय)"
+
+
+def wants_head_office(text: str) -> bool:
+    low = text.lower()
+    return _has(_HEAD_OFFICE, low) and _has(r"\b(?:address|adress|pata|batao|bataiye|bata|kahan|kaha|location|chahiye|aur|where|what)\b|\bjaipur\s+(?:mein|me)\s+hai\b", low)
+
+
+def asks_process(text: str) -> bool:
+    low = text.lower()
+    return _has(r"\b(?:process|procedure|prakriya|processing\s+kaise)\b", low) and _has(r"\b(?:kya|kaise|batao|bataiye|what|how)\b", low) and not _has(r"\b(?:fee|fees|charge\w*|time|din|kab|top\s*-?\s*up|topup|transfer|foreclos\w*|preclos\w*|close|band|claim|noc|repay\w*|emi|kist|pay\w*|payment|cibil|sibil|score|complaint|shikayat|kyc|document\w*|kagaz\w*|verification|verify|disburs\w*|insurance|gold)\b", low)
+
+
+def asks_two_cities(text: str) -> bool:
+    """"business Bhilwara mein hai aur main Jaipur mein rehti hoon, koi problem to nahi hogi?" """
+    low = text.lower()
+    return _has(r"\b(?:problem|dikkat|pareshani|issue|chalega)\b", low) and _has(r"\b(?:rehti|rehta|rahti|rahta|rehte|live)\b", low) and _has(r"\b(?:business|dukaan|dukan|shop|kaam|work\w*|job|naukri|nokri)\b", low)
+
+
+def says_business(text: str) -> bool:
+    """"maine bola ki mera business hai": the answer to "job or business?", said as a complaint."""
+    low = text.lower()
+    return _has(r"\b(?:mera|meri|apna|apni|my)\b.{0,22}\b(?:business|bijness|bizness|dukaan|dukan)\b", low) and not _has(r"\b(?:job|naukri|nokri)\b", low) \
+        and _has(r"\b(?:maine|mene|main\s+ne)\s+(?:\w+\s+){0,2}?(?:bola|bataya|kaha|bol\w*)\b|\bsuna\s+nahi\b|\bsuna\s+nahin\b", low)
+
+
+def says_i_asked(text: str) -> bool:
+    low = text.lower().strip(" .!?")
+    return len(low.split()) <= 6 and _has(r"^(?:are\s+|arre\s+)?(?:maine|mene|main\s+ne)\s+(?:aapse\s+|aap\s+se\s+|aapko\s+)?(?:kuch\s+)?(?:puchha|pucha|poocha|poochha)(?:\s+(?:tha|hai))?$", low)
+
+
+def places_said(text: str):
+    """(where the business is, where they live) among the places of the branch list; "" when not clear. A place followed by
+    "mein nahi" is refused; one tied to "rehti / rehta / se hoon" is where they live."""
+    import branches
+
+    words = re.findall(r"[a-z]+", text.lower())
+    found, i = [], 0
+    while i < len(words):
+        for size in (2, 1):
+            part = " ".join(words[i:i + size])
+            if i + size <= len(words) and len(part) >= 4:
+                place = branches.find_place(part)
+                if place and (size == 1 or not branches.find_place(words[i]) and not branches.find_place(words[i + 1])):
+                    found.append((i, i + size, place[0]))
+                    i += size - 1
+                    break
+        i += 1
+    business = home = ""
+    anchor = next((k for k, w in enumerate(words) if w in ("business", "bijness", "bizness", "dukaan", "dukan", "shop", "factory", "vyapar", "dhandha")), None)
+    free = []
+    for start, end, name in found:
+        after, before = words[end:end + 3], words[max(0, start - 2):start]
+        if re.search(r"\b(?:rehti|rehta|rahti|rahta|rehte|rehne|rahne|rehnewali|rehnewala)\b", " ".join(after + before)) and "business" not in after[:2] or after[:2] == ["se", "hoon"]:
+            home = home or name
+        elif re.match(r"(?:(?:mein|me|main|m)\s+)?(?:nahi|nahin|nai)\b", " ".join(after)):
+            continue                                              # "business Jaipur mein nahi hai"
+        else:
+            free.append((start, name))
+    if anchor is not None and free:
+        following = [n for s, n in free if s > anchor]
+        business = following[0] if following else free[-1][1]
+    return business, home
+
+
+def about_place(text: str) -> bool:
+    """A sentence that only tells where the business is: its word "business" is not the reason for the loan."""
+    low = text.lower()
+    return business_place(text) != "" and not _has(r"\bke\s+liye\b|\bbadha\w*|\bshuru\b|\bkholn\w*|\bexpand\w*|\bfor\b", low)
+
+
+def corrects_place(text: str, saved) -> bool:
+    """"mera business Jaipur mein nahi hai, Bhilwara mein hai", or the saved business place said again."""
+    low = text.lower()
+    place = business_place(text)
+    if not place or "?" in text or asks_two_cities(text) or _has(r"\b(?:kya|kaise|kab|kitn\w*|chahiye|batao|bataiye)\b", low):
+        return False
+    return _has(r"\b(?:nahi|nahin|nai|not)\b", low) or (saved == place and _has(r"\b(?:mera|meri|my|maine|bola|bataya)\b", low))
+
+
+TOWN_LINE = "जी, कौन से शहर या गाँव से हैं आप?"
+
+
+WANT_OR_RUNNING_LINE = "जी, बस पक्का कर लूँ, आपको नया लोन चाहिए, या आपका कोई लोन पहले से चल रहा है?"
+
+
+def business_loan_heard(text: str) -> bool:
+    """At "which loan?": "business loan" as the listener writes it ("business phone", "business lone"), or just "business"."""
+    low = text.lower().strip(" .!?")
+    return _has(r"\b(?:business|bijness|bizness|bijnes)\s+(?:phone|fone|fon|lone|lon|loon|lawn|law|lun)\b", low) or _has(r"^(?:mujhe\s+)?(?:business|bijness|bizness)(?:\s+(?:wala|vala|ke\s+liye))?(?:\s+chahiye)?$", low)
+
+
+def want_or_running(text: str) -> bool:
+    """"Mujhe business loan chal rahi hai" to "which loan?": wanted, or already running? ("mera ... chal raha hai" is clearly running)."""
+    low = text.lower()
+    return _has(r"^\s*(?:mujhe|muje|mje|hame|hamein)\b.{0,30}\b(?:loan|lone)\s+chal\w*\s+(?:raha|rahi|rha|rhi|hai)\b", low) \
+        and not _has(r"\b(?:mera|meri|pehle|pahle|already|ek\s+aur|nahi|nahin|emi|kist|lakh|laakh|hazaar|saal|mahin\w*|chahiye|chaahiye|chahie)\b|\d", low)
+
+
+def not_running_statement(text: str) -> bool:
+    """"loan nahi chal raha hai mera abhi koi": it only says that no loan is running; nothing is asked."""
+    low = text.lower()
+    return _has(r"\b(?:loan|lone|emi|kist)\b.{0,25}\b(?:nahi|nahin|nai)\s+(?:\w+\s+)?chal|\b(?:koi|abhi)\b.{0,20}\b(?:loan|emi)\b.{0,15}\b(?:nahi|nahin|nai)\s+hai\b|\b(?:nahi|nahin)\s+chal\s+rah\w*.{0,20}\b(?:loan|emi)\b", low) \
+        and "?" not in text and not _has(r"\b(?:zaroorat|zarurat|jarurat|jaroorat|need|interest\w*|lena|leni)\b", low) and not _has(r"\b(?:kya|kaise|kab|kitn\w*|kyun|kyu|kaun|batao|bataiye|milega|milegi|sakt\w*|problem|dikkat|zaroori)\b", low)
+
+
+# ------------------------------------------------------------------ questions customers ask in many ways (owner's list, 2026-12-01)
+# Each is answered with an approved reply, or - where the company has approved nothing - by saying the team will confirm.
+ITR_LINE = "जी, बिना आई टी आर के लोन होगा या नहीं, ये मैं पक्का नहीं बता सकती। टीम आपके कागज़ देखकर बताएगी।"
+VISIT_HOME_LINE = "जी, आपको ब्रांच आना होगा या कोई आपके यहाँ से कागज़ ले जाएगा, ये मैं पक्का नहीं बता सकती। टीम आपको बताएगी।"
+PATTA_LINE = "जी, पंचायत के पट्टे वाली या बिना रजिस्ट्री की प्रॉपर्टी पर लोन होगा या नहीं, ये टीम आपके कागज़ की जाँच करके ही बता पाएगी।"
+ONLY_ID_LINE = "जी नहीं, सिर्फ़ आधार और पैन काफ़ी नहीं हैं।"
+LATER_LINES = {
+    "next_month": "ठीक है जी, कोई जल्दी नहीं है। मैंने नोट कर लिया है कि आपसे अगले महीने बात करनी है।",
+    "next_week": "ठीक है जी, कोई जल्दी नहीं है। मैंने नोट कर लिया है कि आपसे अगले हफ्ते बात करनी है।",
+    "later": "ठीक है जी, कोई जल्दी नहीं है। मैंने नोट कर लिया है कि आपसे बाद में बात करनी है।",
+    "tomorrow": "ठीक है जी, मैंने नोट कर लिया है कि आपसे कल बात करनी है।",
+}
+
+_NOT_NEEDED_NOW = r"\b(?:abhi|filhaal|filhal|is\s+waqt|abhi\s+to)\b.{0,40}\b(?:(?:zaroorat|zarurat|jarurat|jaroorat|need|requirement)\w*\s+(?:\w+\s+)?(?:nahi|nahin|nai)|(?:nahi|nahin|nai)\s+chahiye)\b|\b(?:loan)\b.{0,25}\b(?:zaroorat|zarurat|jarurat|jaroorat)\w*\s+(?:nahi|nahin|nai)\b|\b(?:abhi\s+nahi)\b"
+_ASK_LATER = (("next_month", r"\b(?:agl[ae]|agale|next)\s+(?:mahin\w*|month)\b"), ("next_week", r"\b(?:agl[ae]|agale|next)\s+(?:haft\w*|week)\b"),
+              ("later", r"\b(?:baad\s+(?:mein|me|m)|kuch\s+(?:din|time|samay)\s+baad|later)\b"))
+_TELL_ME = r"\b(?:batana|bata\s+dena|batayiye|bataiyega|call|phone|baat|sampark|contact|dekh(?:enge|unga|ungi)|sochenge)\w*"
+
+
+def wants_it_later(text: str) -> str:
+    """"abhi loan ki zaroorat nahi hai, agle mahine batana" -> "next_month" (or next_week / later); "" otherwise."""
+    low = text.lower()
+    # "itni hi baat karni thi, aap mujhse kal baat karna"
+    if _has(r"\b(?:itni|itna|bas\s+itni|bas\s+itna)\s+(?:hi\s+)?(?:si\s+)?baat\s+kar(?:ni|na)\s+thi\b|\b(?:abhi|aaj)\s+(?:ke\s+liye\s+)?(?:bas|itna\s+hi)\b.{0,30}\bkal\b", low) and not _has(r"\?|\b(?:kya|kaise|kitn\w*|batao)\b", low):
+        return "tomorrow" if _has(r"\bkal\b", low) else ""            # without a time it is simply a goodbye
+    if not _has(_NOT_NEEDED_NOW, low):
+        return ""
+    when = next((key for key, pattern in _ASK_LATER if _has(pattern, low)), "")
+    return when if when and (_has(_TELL_ME, low) or when != "later") else ""
+
+
+_ASKING_HERE = r"\?|\b(?:kya|kaise|kab|kitn\w*|kaun|kahan|milega|milegi|mil\s+(?:jayega|jaega|jaayega|sakta|sakti)|hoga|hogi|ho\s+(?:jayega|jaega|jayegi|sakta|sakti)|chalega|chahiye|padega|padegi|padenge|lagega|lagenge|lagta|batao|bataiye|sakt[aei])\b|\bor\s+not\b|\bcan\s+i\b|\bdo\s+i\b|\bis\s+it\b|\bwill\b"
+_SCRIPT_TOPICS = (
+    ("closure", r"\b(?:fore\s*-?\s*clos\w*|pre\s*-?\s*clos\w*|pre\s*-?\s*pay\w*)\b"),
+    ("late_cibil", r"\b(?:cibil|sibil|civil)\b.{0,60}\b(?:late|bounce\w*|default)\b|\b(?:late|bounce\w*|default)\b.{0,60}\b(?:cibil|sibil|civil)\b"),
+    ("itr", r"\bi\s*\.?\s*t\s*\.?\s*r\b|income\s*tax\s+return"),
+    ("only_id", r"\b(?:sirf|only|bas|keval|kewal|khali)\b.{0,30}\b(?:aadh?a+r|adhar|aadhar|pan)\b"),
+    ("patta", r"\b(?:panchayat|gram\s+panchayat)\b|\b(?:patta|patte|pattaa)\b.{0,60}\b(?:loan|property|ghar|makaan|makan|zameen|jameen)\b|\b(?:property|ghar|makaan|makan|zameen|jameen|plot)\b.{0,40}\b(?:registry|registri)\s+(?:nahi|nahin|nai)\b|\bbina\s+registry\b|\bregistr[yi]\s+(?:nahi|nahin|nai)\b.{0,40}\b(?:property|loan|ghar|makaan|makan|zameen|plot)\b"),
+    ("visit_home", r"\b(?:ghar|dukaan|dukan|shop)\b.{0,50}\b(?:aa\s*kar|aake|aaker|aayega|aaega|aaoge|aayenge|aa\s+sakt\w*|aaenge|le\s+ja\w*|collect)\b|\b(?:branch|office)\b.{0,30}\b(?:aana|jaana|jana)\b.{0,20}\b(?:padega|padegi|zaroori|jaruri|hoga|padta)\b|\bghar\s+baithe\b|\bdoor\s*step\b"),
+    ("cash_salary", r"\b(?:salary|sailry|pagaa?r|tankhw?a\w*|payment)\b.{0,30}\b(?:cash|nagad|naqad|nakad|haath\s+mein)\b|\b(?:cash|nagad|naqad|nakad)\b.{0,20}\b(?:salary|sailry|pagaa?r|tankhw?a\w*|wala|vala|milti)\b"),
+    ("guarantor", r"\b(?:guarantor|gaarantar|garantor|gaarantor|guaranter|zamanat\w*|jamanat\w*)\b|\bgirvi\b|\bgirwi\b|\b(?:property|zameen|jameen|ghar|makaan)\s+ke\s+(?:kagaz|kagaj|kaagaz|papers?)\b.{0,25}\b(?:dene|dena|lagenge|lagega|chahiye|jama|rakhne|rakhna)\b"),
+    ("vehicle_share", r"\b(?:gaadi|gadi|vehicle|truck|tractor|bus|tempo|pickup)\b.{0,60}\b(?:percent|pratishat|parsent|%|value\s+ka|keemat\s+ka|kimat\s+ka)"),
+    ("rbi", r"\br\s*\.?\s*b\s*\.?\s*i\b.{0,30}\b(?:regist\w*|manyata|approved?|licen[cs]e)\b|\b(?:regist\w*|approved?)\b.{0,30}\br\s*\.?\s*b\s*\.?\s*i\b|\bcompany\b.{0,30}\b(?:registered|register\s+hai|asli|genuine|fraud|farzi)\b"),
+    ("hidden", r"\bhidden\b|\b(?:chhupa|chupa|chhipa|chipa)\w*\b.{0,20}\b(?:charge|kharcha|fees?)\b|\b(?:charge|kharcha|fees?)\b.{0,20}\b(?:chhupa|chupa|chhipa|chipa)\w*"),
+    ("other_lender", r"\b(?:doosr[iea]|dusr[iea]|other|doosri\s+wali)\s+(?:company|compani|bank|finance)\b.{0,60}\b(?:kam|sast\w*|better|achha|accha)\b|\b(?:aapka|aapki|tumhara)\s+(?:rate|byaaj|byaj|interest)\b.{0,20}\b(?:zyada|jyada|mehenga|mahanga|high)\b"),
+)
+_APPROVED_FOR = {"closure": "closure_request", "late_cibil": "low_cibil", "cash_salary": "salary_account", "guarantor": "guarantor", "vehicle_share": "vehicle_loan_info", "rbi": "rbi_registered", "hidden": "hidden_charges", "other_lender": "compare_lender"}
+_OWN_LINE = {"itr": ITR_LINE, "visit_home": VISIT_HOME_LINE, "patta": PATTA_LINE}
+_STATED = ("rbi", "other_lender", "guarantor")        # these may come as a remark, without a question word
+
+
+def script_topic(text: str):
+    """(topic, approved reply id or None, her own line or None) for a question of the list, else None."""
+    low = text.lower()
+    for topic, pattern in _SCRIPT_TOPICS:
+        if _has(pattern, low) and (topic in _STATED or _has(_ASKING_HERE, low)):
+            return topic, _APPROVED_FOR.get(topic), _OWN_LINE.get(topic)
+    return None
+
+
+# ------------------------------------------------------------------ every kind of loan (owner's chat of 2026-12-01)
+_OUR_LOANS = "हम पर्सनल, बिज़नेस, व्हीकल, कंस्ट्रक्शन और प्रॉपर्टी के बदले लोन देते हैं।"
+# kind -> (spoken name, how the form saves it ("" = not offered, not saved), approved reply id or "", her own line, one line said when it is noted)
+LOANS = {
+    "personal": ("पर्सनल लोन", "personal", "", "जी हाँ, हम पर्सनल लोन देते हैं। इसमें कुछ गिरवी नहीं रखना पड़ता, और इसे ईएमआई में चुकाते हैं।", ""),
+    "business": ("बिज़नेस लोन", "business", "business_loan_info", "", "इसमें आमतौर पर कम से कम तीन साल का बिज़नेस देखा जाता है।"),
+    "vehicle": ("व्हीकल लोन", "vehicle", "vehicle_loan_info", "", "ये इस्तेमाल की हुई कमर्शियल गाड़ियों, ट्रैक्टर और दोपहिया के लिए है।"),
+    "car": ("कार लोन", "vehicle", "", "जी, निजी कार के लोन की पक्की जानकारी टीम देगी। हम इस्तेमाल की हुई कमर्शियल गाड़ियों, ट्रैक्टर और दोपहिया के लिए लोन देते हैं।",
+            "निजी कार के लिए मिलेगा या नहीं, ये टीम कन्फ़र्म करेगी।"),
+    "construction": ("कंस्ट्रक्शन लोन", "construction", "construction_loan_info", "", "इसके लिए ज़मीन आपकी अपनी होनी चाहिए।"),
+    "property": ("प्रॉपर्टी के बदले लोन", "property", "lap_info", "जी हाँ, हम प्रॉपर्टी के बदले लोन देते हैं।", "इसमें आपकी प्रॉपर्टी गिरवी रहती है।"),
+    "term": ("टर्म लोन", "", "", "टर्म लोन आम ग्राहकों के लिए नहीं है, ये योग्य एनबीएफसी, वित्तीय संस्थाओं और दूसरी रेगुलेटेड लेंडिंग संस्थाओं के लिए है।", ""),
+    "payday": ("पेडे लोन", "payday", "", "जी हाँ, पेडे लोन के लिए मैं आपकी जानकारी ले सकती हूँ। इसकी पूरी शर्तें टीम बताएगी।", "इसकी पूरी शर्तें टीम बताएगी।"),
+    "salary": ("सैलरी लोन", "salary", "", "जी हाँ, सैलरी लोन के लिए मैं आपकी जानकारी ले सकती हूँ। इसकी पूरी शर्तें टीम बताएगी।", "इसकी पूरी शर्तें टीम बताएगी।"),
+    "home": ("होम लोन", "home", "", "जी, होम लोन हमारी लोन की सूची में अलग से नहीं है, टीम इसे कन्फ़र्म करेगी। घर बनाने के लिए हम कंस्ट्रक्शन लोन, और प्रॉपर्टी के बदले लोन देते हैं।",
+             "होम लोन के बारे में टीम कन्फ़र्म करेगी।"),
+    "gold": ("गोल्ड लोन", "gold", "", "जी, गोल्ड लोन हमारी लोन की सूची में नहीं है, इसकी जानकारी टीम कन्फ़र्म करेगी।", "गोल्ड लोन के बारे में टीम कन्फ़र्म करेगी।"),
+    "education": ("एजुकेशन लोन", "", "", "जी, एजुकेशन लोन हमारी लोन की सूची में नहीं है। " + _OUR_LOANS, ""),
+}
+_LOAN_TAIL = r"(?:\s+(?:ka|ke\s+liye|ke\s+upar|wala|vala|waala|par|pe|per))?[\s-]*(?:loan|lone|lon\b|finance\b|लोन)"
+_LOAN_NAMES = (
+    ("term", r"\bterm"),
+    ("construction", r"\b(?:construction|constraction|constrution|kanstruction|nirman|(?:ghar|makaa?n)\s+(?:banane|banwane|banvane|banana))"),
+    ("property", r"\b(?:property|properti|praparty|proparty|lap|mortgage)"),
+    ("business", r"\b(?:business|bijness|bizness|msme|vyapaa?r)"),
+    ("car", r"\b(?:car|kaar|four\s*wheeler)"),
+    ("vehicle", r"\b(?:commercial\s+vehicle|vehicle|vehical|vehicel|vahikal|vihikal|vhikal|vikal|bhikal|vekal|gaadi|gadi|truck|bus|tempo|pick\s*up|tractor|trector|bike|two\s*wheeler|scooter|motor\s*cycle|auto)"),
+    ("education", r"\b(?:education|study|student|padhai|padhaai)"),
+    ("gold", r"\b(?:gold|sona|sone)"),
+    ("home", r"\b(?:home|housing)"),
+    ("payday", r"\b(?:pay\s*-?\s*day|pede|pedhe|pethe|peyday|pedey)"),
+    ("salary", r"\b(?:salary|sailri|salri)"),
+    ("personal", r"\b(?:personal|parsanal|persnal|pursonal|pesonal)"),
+)
+_OTHER_DETAIL = (r"\b(?:document\w*|kagaz\w*|kaagaz\w*|papers?|interest|byaaj|byaj|rate|cibil|sibil|civil|score|emi|kist|fees?|charge\w*|eligib\w*|patrata|yogyata|criteria|shart\w*|age|umar|umra|income|kamai|"
+                 r"kitn\w*|percent|pratishat|time|din|ghante|branch\w*|address|saal|guarantor|zamanat\w*|process|kaise|band|foreclos\w*|insurance|late|bounce|itr|patta|registry|"
+                 r"kaun|kon|apply|who|minimum|require[ds]?|requirement|eligible|zaroori|zaruri|jaruri|jaroori|profit|munafa|munafe|loss|ghaata|zameen|jameen|plot|hona|honi|chal\s+rah\w*|bacha|baaki|baki|already|pehle|pahle|status|number)\b")
+_ASKS_LOAN = (r"\b(?:dete|deti|deta|milta|milti|milega|milegi|available|karte\s+ho|karti\s+ho|karte\s+hain|offer|provide|do\s+you|baare|bare|jankari|jaankari|details?|batao|bataiye|bataye|"
+              r"samjha\w+|about|kya\s+hai|kya\s+hota|hota\s+hai\s+kya|hai\s+kya|hai\s+aapke|rakhte)\b|\bbata\s+d\w+")
+_WANTS_LOAN = r"\b(?:chahiye|chaahiye|chahie|chaiye|chahiya|joiye|chaije|lena|leni|lene|karwana|karana|karvana|need|want)\b"
+
+
+def loan_named(text: str) -> str:
+    """The kind of loan named in the sentence ("" when none, or more than one)."""
+    low = re.sub(r"\b(?:loan|lone)\s+against\s+(?:my\s+)?property\b", "property loan", text.lower())
+    found = [kind for kind, word in _LOAN_NAMES if re.search(word + _LOAN_TAIL, low)]
+    if "construction" in found and "home" in found:
+        found.remove("home")
+    if "car" in found and "vehicle" in found:
+        found.remove("vehicle")
+    return found[0] if len(set(found)) == 1 else ""
+
+
+def loan_talk(text: str, asked=None):
+    """("ask", kind) = do you give it / tell me about it; ("want", kind) = I want it; None = something else about it."""
+    low = text.lower().strip()
+    chosen = re.search(r"\b(payday|pay\s*day|personal|salary|business|vehicle|gold|home|property|construction)\s+(?:wala|vala|waala|vaala|wali|vali)\s+(?:hi\s+)?(?:loan\s+)?(?:hi\s+)?(?:chahiye|chaahiye|chahie|lena)", low)
+    if chosen and not re.search(r"\b(?:nahi\s+chahiye|kya|kaise|kitn\w*)\b|\?", low):
+        return "want", chosen.group(1).replace(" ", "").replace("pay day", "payday")
+    kind = loan_named(text)
+    if not kind and asked == "loan_type" and len(low.split()) <= 2:         # asked "which loan?", the name alone is the answer
+        kind = loan_named(low.strip(" .!?") + " loan")
+    if not kind or re.search(_OTHER_DETAIL, low) or re.search(r"\d|\b(?:lakh|laakh|hazaar|hazar|crore|karod)\b", low) or len(low.split()) > 16:
+        return None
+    wants = re.search(_WANTS_LOAN, low) is not None
+    if re.search(_ASKS_LOAN, low) or (("?" in low or re.search(r"\bkya\b", low)) and not wants):
+        return "ask", kind
+    if re.search(r"\b(?:nahi|nahin|nai|not|no|mat)\b|नहीं", low) or re.search(r"\bkya\b", low):
+        return None
+    if wants or (asked == "loan_type" and len(low.split()) <= 4):
+        return "want", kind
+    return None
+
+
+def noted_line(kind: str, again: bool) -> str:
+    return f"जी, {LOANS[kind][0]} पहले से नोट है।" if again else f"जी, {LOANS[kind][0]} नोट कर लिया।"
+
+
+LOAN_DOCS_LINE = "जी, इस लोन के लिए कौन से डॉक्यूमेंट लगेंगे, इसकी पक्की लिस्ट टीम बताएगी।"
+
+
+def asks_loan_documents(text: str) -> str:
+    """The kind of loan whose documents are asked for ("" otherwise). The saved document list is the personal loan's."""
+    low = text.lower()
+    kind = loan_named(text)
+    return kind if kind in ("business", "vehicle", "car", "construction", "property", "home", "gold") and _has(r"\b(?:document\w*|kagaz\w*|kaagaz\w*|kagaj\w*|papers?)\b", low) else ""
+
+
+# ------------------------------------------------------------------ never ask again for what was told (owner's call, 2026-12-01)
+ASK_ME_LINE = "जी ज़रूर, मैं पूछती हूँ।"
+INTERN_LINE = "ठीक है जी, इंटर्नशिप में महीने का कितना स्टाइपेंड मिलता है?"
+PHONE_KEPT_LINE = "ठीक है जी, आपका नंबर नोट कर लिया है।"
+
+
+def asks_ask_me(text: str) -> bool:
+    """"aap puch lo, main bata dungi", "aapko kya details chahiye aap puch lo" -> she asks her next question."""
+    low = text.lower()
+    return _has(r"\b(?:puch|pooch|puchh|poochh)\s*(?:lo|lijiye|lijie|o|iye|ie|ho)\b|\b(?:puchiye|poochiye|puchiyega)\b|\bask\s+(?:me\s+)?(?:your\s+)?questions?\b", low) \
+        and _has(r"\b(?:aap|aapko|aapke|apne|aapne|tum|you|questions?|sawaa?l|details?)\b", low) and _has(r"\b(?:main|mai|bata\w*|answer|jawab|dungi|dunga|de\s+det[ie]|questions?|sawaa?l|details?|jaa?nkari|lo)\b", low) \
+        and not _has(r"\bmat\b.{0,12}\b(?:puch|pooch)|\b(?:puch|pooch)\w*\s+(?:nahi|nahin|mat)\b|\b(?:nahi|nahin)\s+(?:puch|pooch)", low)
+
+
+def simple_purpose(text: str) -> str:
+    """At "what is the loan for?": "mera personal kaam hai", "family ke liye", "koi kaam hai uske liye" -> "personal use"; "" otherwise."""
+    low = text.lower()
+    if "?" in low or _has(r"\b(?:kya|kaise|kyun|kyu|kab|kitn\w*|kaun|batao|bataiye|nahi|nahin|nai|lakh|laakh|hazaar|hazar|chal\s+rah\w*|branch|interest|emi|document\w*)\b|\d", low):
+        return ""
+    if _has(r"\b(?:personal|parsanal|persnal|family|ghar\s+(?:ka|ke|pe|mein)|apn[aei])\b.{0,25}\b(?:kaam|kam|zaroorat|zarurat|jarurat|use|liye|kharch\w*|problem)\b|\b(?:koi|kuch|apna|mera)\s+(?:\w+\s+){0,2}(?:kaam|zaroorat|zarurat|jarurat)\b|\b(?:personal|family)\s*(?:use|reason|purpose)?\W*$", low):
+        return "personal use"
+    return ""
+
+
+def recall(text: str, v: dict, name_hi: str, phone: str = "") -> list:
+    """"aapne mera naam kya save kiya?", "maine kitna loan bataya, bhool gaye?": what is noted, read back."""
+    low = text.lower()
+    if _has(r"\bchal\s+(?:raha|rahi|rha|rhi)\b|\b(?:batana|bolna|batane)\s+(?:main\s+)?bhool|\b(?:main|mai|mein)\b.{0,25}\bbhool\b", low):
+        return []                                          # the customer forgot to mention something (often a running loan)
+    asked_back = _has(r"\b(?:save[d]?|note[d]?|likh\w*|rakh\w*)\b|\baap\b.{0,20}\bbhool|\bbhool\s+ga\w*\s+kya\b|\byaad\b|\bnaam\b.{0,12}\bsuna\b|\bsuna\b.{0,12}\bnaam\b", low) or _has(r"\b(?:maine|mene|main\s+ne)\b.{0,30}\b(?:kitn\w*|kya|konsa|kaunsa)\b.{0,30}\b(?:bola|bataya|kaha)\b", low)
+    if not asked_back or not _has(r"\b(?:kya|kis|kitn\w*|kaun\w*|konsa|batana|batao|bataiye|bata\s+d\w+|gaye|gae|gayi|what|which|how much)\b|\?", low):
+        return []
+    amount, number = v.get("loan_amount"), v.get("phone") or phone
+    lines = {"name": f"जी, आपका नाम {name_hi} नोट है।" if name_hi else "", "amount": f"जी, आपने {amount} रुपये का लोन बताया था, वो नोट है।" if amount else "",
+             "phone": f"जी, आपका नंबर {number} नोट है।" if number else ""}
+    if _has(r"\b(?:naam|name)\b", low):
+        wanted = ["name"]
+    elif _has(r"\b(?:number|nambar|mobile|phone)\b", low):
+        wanted = ["phone"]
+    elif _has(r"\b(?:rupa?ye|rupaya|rupee|rakam|amount|loan|paise|paisa)\b", low):
+        wanted = ["amount"]
+    else:
+        wanted = ["name", "amount", "phone"]
+    return [lines[k] for k in wanted if lines[k]]
+
+
+_RE_ASKING = r"(?:आपकी सैलरी कितनी है|आपको कितने पैसे चाहिए|आपको कितने पैसे|आप क्या काम करते हैं)"
+
+
+ALREADY_LINE = "माफ़ कीजिए, जो आपने बताया वो नोट है।"
+SAME_NUMBER_LINE = "जी, यही नंबर नोट है।"
+
+
+def says_already_told(text: str) -> bool:
+    """"bataya to sahi maine aapko abhi", "abhi to bataya tha" -> she must not ask for it again."""
+    low = text.lower().strip(" .!?")
+    return len(low.split()) <= 12 and _has(r"\b(?:bata\w*|bola|bol\s+diya|de\s+diya|diya)\s+(?:to|toh)\b|\b(?:abhi|pehle|pahle)\s+(?:hi\s+)?(?:to|toh)\s+(?:\w+\s+){0,3}(?:bata\w*|bola|diya)|\b(?:already|pehle\s+hi)\s+(?:\w+\s+){0,3}(?:bata\w*|bola|told|gave)\b|\bi\s+(?:already\s+)?(?:told|gave)\s+(?:you|it)\b", low) \
+        and not _has(r"\b(?:nahi|nahin|galat|kya|kitn\w*)\b", low)
+
+
+def drop_reasking(reply: str) -> str:
+    """Some saved answers end by asking for salary or amount; the form asks each thing once, so that sentence is left out."""
+    parts = re.split(r"(?<=[।?!])\s+", reply)
+    kept = [p for p in parts if not (re.search(_RE_ASKING, p) and re.search(r"बता दीजिए", p))]
+    return " ".join(kept) if kept else reply
+
+
+# ------------------------------------------------------------------ the three loans, payday questions, "what were you asking?" (owner's call, 2026-12-01)
+DIFF_LINE = "जी, पर्सनल लोन में कुछ गिरवी नहीं रखना पड़ता और उसे ईएमआई में चुकाते हैं। पेडे और सैलरी लोन की पूरी शर्तें अभी पक्की नहीं हैं, इसलिए तीनों का सही फ़र्क टीम आपको बताएगी।"
+WAS_ASKING_LINE = "जी, मैं ये पूछ रही थी।"
+SHORT_LOAN_LINES = {
+    ("payday", "docs"): "पेडे लोन के डॉक्यूमेंट की पक्की लिस्ट टीम बताएगी।", ("salary", "docs"): "सैलरी लोन के डॉक्यूमेंट की पक्की लिस्ट टीम बताएगी।",
+    ("payday", "terms"): "पेडे लोन की पूरी शर्तें टीम बताएगी।", ("salary", "terms"): "सैलरी लोन की पूरी शर्तें टीम बताएगी।",
+}
+
+
+def asks_loan_difference(text: str) -> bool:
+    """"salary, payday aur personal loan mein kya fark hai?", "teeno loans mein kya fark hai?" """
+    low = text.lower()
+    if not _has(r"\b(?:fark|farak|farq|phark|antar|difference|differnce)\b", low) or _has(r"\b(?:flat|reducing|secured|unsecured|fixed|floating|applicant|guarantor|cibil|apr|card)\b", low):
+        return False
+    named = sum(_has(p, low) for p in (r"\bpersonal\b", r"\b(?:payday|pay\s+day|pede)\b", r"\bsalary\b"))
+    return named >= 2 or _has(r"\b(?:teen|teeno|teenon|tino|tinon|three|in\s+teen)\b", low)
+
+
+def asks_what_was_asked(text: str) -> bool:
+    """"aap kya puch rahe the?", "aap jo puch rahe the, poochhie" """
+    low = text.lower()
+    return _has(r"\b(?:aap|tum)\b.{0,30}\b(?:kya|jo)\s+(?:\w+\s+)?(?:puch|pooch|puchh|poochh)\w*\s+(?:rah\w*\s+)?(?:the|thi|tha)\b|\bwhat\s+(?:were\s+you\s+asking|did\s+you\s+ask)\b", low)
+
+
+def short_loan_question(text: str):
+    """A question about what a payday or salary loan needs (its terms are not published): (kind, [lines]) or None."""
+    low = text.lower()
+    kind = "payday" if _has(r"\b(?:payday|pay\s*-?\s*day|pede|peyday)\b", low) else "salary" if _has(r"\bsalary\s+(?:loan|lone)\b", low) else ""
+    if not kind or asks_loan_difference(low):
+        return None
+    cibil_asked = _has(r"\b(?:cibil|sibil|civil|score)\b", low)
+    docs = _has(r"\b(?:document\w*|kagaz\w*|kaagaz\w*|kagaj\w*|papers?)\b", low)
+    terms = _has(r"\b(?:minimum|eligib\w*|criteria|patrata|yogyata|shart\w*|requirement\w*)\b", low)
+    if not (cibil_asked or docs or terms) or not _has(r"\?|\b(?:kya|kitn\w*|kaun\w*|batao|bataiye|bata|puch\w*|pata|what|which|how)\b", low):
+        return None
+    return kind, cibil_asked, docs, terms
+
+
+def wants_short_loan(text: str) -> str:
+    low = text.lower()
+    found = re.search(r"\b(?:mujhe|muje|hame|hamein)\s+(?:\w+\s+){0,2}?(payday|pay\s+day|pede)\s+(?:wala\s+|vala\s+)?(?:loan\s+)?(?:chahiye|chaahiye|chahie)", low) or \
+        re.search(r"\b(?:mujhe|muje|hame|hamein)\s+(?:\w+\s+){0,2}?(salary)\s+(?:loan)\s+(?:chahiye|chaahiye|chahie)", low)
+    return ("payday" if found.group(1) != "salary" else "salary") if found else ""
+
+
+def several_amounts(text: str) -> list:
+    """"ek das lakh ka hai aur ek bis lakh ka hai" -> [1000000, 2000000]; [] when only one amount is said."""
+    import flow
+
+    pieces = re.split(r"\b(?:aur|and|plus)\b|,", text.lower())
+    found = []
+    for piece in pieces:
+        m = re.search(r"((?:\d+(?:\.\d+)?|[a-z]+)\s+(?:lakh|laakh|lac|hazaar|hazar|crore|karod))\b", piece)
+        if m:
+            value = flow.parse_amount(m.group(1), minimum=100)
+            if value:
+                found.append(value)
+    return found if len(found) > 1 else []
+
+
+MANY_RUNNING_LINE = "ठीक है जी, मैंने नोट कर लिया कि आपके लोन अभी चल रहे हैं।"
+
+
 def all_lines() -> list:
-    return [INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
+    return [MANY_RUNNING_LINE, DIFF_LINE, WAS_ASKING_LINE, *SHORT_LOAN_LINES.values(), ALREADY_LINE, SAME_NUMBER_LINE, ASK_ME_LINE, INTERN_LINE, PHONE_KEPT_LINE, LOAN_DOCS_LINE, *(noted_line(k, a) for k, v in LOANS.items() if v[1] for a in (False, True)), *(x for v in LOANS.values() for x in (v[3], v[4]) if x), ITR_LINE, VISIT_HOME_LINE, PATTA_LINE, ONLY_ID_LINE, *LATER_LINES.values(), WANT_OR_RUNNING_LINE, TOWN_LINE, OPEN_DAYS_LINE, TIMING_LINE, SUNDAY_LINE, VISIT_LINE, TWO_CITIES_LINE, HEARD_BUSINESS_LINE, INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
 
 
 # words every sentence has: sharing only these with a saved question does not make them about the same thing
@@ -333,7 +742,7 @@ _LISTENING_CHECK = r"\b(?:aap\s+)?(?:sun|suun)\s+(?:rahe|rahi|rhe|rhi|pa\s+rahe|
 def says_wrong_answer(text: str) -> bool:
     if _has(r"\b(?:maine|mene|main\s+ne|mainne)\b[^.?]{0,30}\b(?:galat|galti|wrong)\b|\bgalti\s+se\b", text):        # "maine galat bola tha": THEY correct themselves
         return False
-    return _has(_WRONG_ANSWER, text)
+    return _has(_WRONG_ANSWER, text) or says_i_asked(text)
 
 
 def asks_if_listening(text: str) -> bool:

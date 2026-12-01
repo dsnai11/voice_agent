@@ -27,4 +27,6 @@ set BARGE=1
 rem Model sorter off (owner's choice, 2026-11-28): on this PC it mostly timed out after 8 s and made replies slow. CLASSIFIER=1 turns it on again.
 set CLASSIFIER=0
 set PYTHONIOENCODING=utf-8
+rem Local network (owner's request, 2026-11-30): with a certificate in certs\ Ria also opens on https://<this PC's IP>:8443. LAN=0 turns it off.
+if not defined LAN if exist "%~dp0certs\lan.crt" set LAN=1
 ".venv\Scripts\python.exe" -u server.py

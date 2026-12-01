@@ -121,7 +121,9 @@ def product(text: str, loan_type):
         return "all"
     if named:
         return named
-    if loan_type in ("personal", "business", "vehicle"):
+    if loan_type == "property":
+        return "lap"
+    if loan_type in ("personal", "business", "vehicle", "construction"):
         return loan_type
     return "all" if loan_type in (None, "", "home") else ""
 
@@ -143,8 +145,8 @@ SHORT_LOW, SHORT_RULE = 7, 13      # words: longer sentences hold other question
 def asks_requirement(text: str) -> bool:
     """"CIBIL score kitna chahiye?", "sab loan ka CIBIL batao": a question about the rule, not about their own score."""
     low = text.lower()
-    if len(low.split()) > SHORT_RULE:
-        return False
+    if len(low.split()) > SHORT_RULE and re.search(r"\b(?:late|bounce\w*|miss\w*|kam|down|kharab|dhaba|kirana|chhota|concern|pehle)\b", low):
+        return False                     # a long account of their own trouble: the usual reading answers all of it
     if re.search(_OTHER_CIBIL, low) or re.search(r"\b(?:mera|meri|my)\b.{0,25}\b(?:score|cibil)\b.{0,15}\b(?:kitna|kya)\s+(?:hai|he)\b", low) or _number(low) is not None and re.search(_MINE, low):
         return False
     return re.search(_ASKS_RULE, low) is not None or re.search(r"\b(?:sab|sabhi|har|all|each|every)\b.{0,30}\b(?:cibil|sibil|score)\b", low) is not None

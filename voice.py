@@ -221,7 +221,8 @@ def _split_new(text: str):
         else:
             out.append(p)
     if len(out) > 1 and len(out[-1].split()) < 4 and len(out[-2].split()) + len(out[-1].split()) <= 34:     # no tiny last piece
-        out[-2] = out[-2] + " " + out.pop()
+        last = out.pop()                                  # popped first: "out[-2] = out[-2] + out.pop()" wrote over an earlier piece, or crashed
+        out[-1] = out[-1] + " " + last
     return out
 
 

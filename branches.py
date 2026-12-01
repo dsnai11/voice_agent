@@ -28,7 +28,7 @@ _FIX = {"ahemadabad": "Ahmedabad", "jalgoan": "Jalgaon", "dulhe": "Dhule", "shri
 _ALIAS = {"vadodara": "Baroda", "allahabad": "Prayagraj", "narmadapuram": "Hoshangabad", "ganganagar": "Sri Ganganagar", "shriganganagar": "Sri Ganganagar",
           "sriganganagar": "Sri Ganganagar", "chittor": "Chittorgarh", "chitor": "Chittorgarh", "ahemdabad": "Ahmedabad", "amdavad": "Ahmedabad", "jhunjunu": "Jhunjhunu",
           "jhujhunu": "Jhunjhunu", "rae bareli": "Raebareli", "banaras": "Varanasi", "benaras": "Varanasi", "abu road": "Abu Road", "aburoad": "Abu Road",
-          "madhopur": "Sawai Madhopur", "nagor": "Nagaur", "bhilvara": "Bhilwara", "sikkar": "Sikar", "pilvada": "Bhilwara", "pilvara": "Bhilwara", "bhelvada": "Bhilwara", "dilvara": "Bhilwara", "dilvada": "Bhilwara", "jhalawad": "Jhalawar", "mahesana": "Mehsana"}
+          "madhopur": "Sawai Madhopur", "nagor": "Nagaur", "bhilvara": "Bhilwara", "sikkar": "Sikar", "pilvada": "Bhilwara", "bhigvada": "Bhilwara", "bhigvara": "Bhilwara", "aastha": "Ashta", "astha": "Ashta", "saph pura": "Shahpura", "saf pura": "Shahpura", "sahapura": "Shahpura", "shaakura": "Shahpura", "shakura": "Shahpura", "pilvara": "Bhilwara", "bhelvada": "Bhilwara", "dilvara": "Bhilwara", "dilvada": "Bhilwara", "jhalawad": "Jhalawar", "mahesana": "Mehsana"}
 
 BRANCH_WORDS = r"\b(?:branch|branches|branchon|branche|braanch|braanches|branchh|shakha|saakha|office|ofis|offis|daftar)\b|ब्रांच|ऑफिस|ऑफ़िस|शाखा|દફતર|બ્રાંચ"
 HEAD_OFFICE = r"\b(?:head|main|corporate|registered)\s+office\b|\bheadoffice\b|मुख्य\s+(?:ऑफिस|ऑफ़िस|कार्यालय)"
@@ -45,7 +45,7 @@ READ_ALL_MAX = 3                  # more than this is too much to read out on a 
 _NOT_PLACE = set("""aapki aapka aapke apki apka apni hamare hamara mere mera meri kya koi kahi kahin kaha kahan kahaan kidhar kitni tamari tamaro thari tharo kathe yahanyaha wahan waha idhar udhar hai hain he ho tha thi nahi nahin
 mein me main par pe ki ka ke ko se tak aur bhi to toh ji sir madam haan han na city shahar shehar sheher gaon gaav gaanv village jila zila district state area ilaka town
 branch branches office shakha loan lone lena chahiye chahie batao bataiye bataye bata do dijiye de please aap tum hum main mai kis kaun konsi kaunsi sa si nazdik najdik nazdeek paas pass
-near nearest nagar colony road marg wali wala vali vala company finance laxmi lakshmi india limited address pata pincode pin code number kitni kitne total sab sabhi there any is are do you have your in at the of my our""".split())
+near nearest nagar colony road marg tehsil tahsil gaon gav village area ilaka ilake mere hamare humare aaj aj kal tha thi puch puchh pooch rahi raha hoon andar wali wala vali vala company finance laxmi lakshmi india limited address pata pincode pin code number kitni kitne total sab sabhi there any is are do you have your in at the of my our""".split())
 
 
 def _norm(text: str) -> str:
@@ -119,7 +119,14 @@ def _places() -> dict:
     return out
 
 
+_WITHOUT = r"\bbina\b(?=\s+(?!(?:mein|me|se|ki|ka|ke\s+(?:andar|paas)|wali|vali|wala|branch|shahar|sheher|town|hai)\b)[a-z])"
+
+
+_MY_AREA = r"\b(?:mere|meri|hamare|humare|hamara|hamari|humari|apne|apni|my)\b.{0,12}\b(?:gaon|gav|village|tehsil|tahsil|area|ilaa?ke|ilaka|shehar|sheher|shahar)\b"
+
+
 def find_place(text: str):
+    text = re.sub(_WITHOUT, " ", text, flags=re.I)
     """The town or district named in the sentence, or None. Short names (Dhar, Guna, Kota) must be said exactly."""
     places = _places()
     words = _norm(text).split()
@@ -325,6 +332,9 @@ def answer(text: str, memory: dict):
     low = text.lower()
     asks_branch = bool(re.search(BRANCH_WORDS, low))
     waiting = memory.get("waiting")
+    if asks_branch and re.search(_MY_AREA, low) and not find_place(text) and not find_state(low):        # "mere gaon mein branch hai?": which village?
+        memory["waiting"] = True
+        return ("जी, आप किस शहर या गाँव की ब्रांच के बारे में पूछ रहे हैं?", True)
     if re.search(HEAD_OFFICE, low):
         return None
     every, pin, address = (bool(re.search(p, low)) for p in (EVERY, PIN_WORDS, WANTS_ADDRESS))
@@ -433,6 +443,9 @@ def answer(text: str, memory: dict):
         memory["waiting"] = False
         if words:
             return (f"माफ़ कीजिए, हमारी ब्रांच लिस्ट में अभी {words[0].capitalize()} की ब्रांच नहीं दिख रही है। टीम आपको सबसे पास की ब्रांच बता देगी।", False)
+    if waiting and memory.get("pool") and len(low.split()) <= 4 and not re.search(r"\?|\bkya\b|\bkitn|\bnahi\b|\bloan\b", low):
+        memory["waiting"] = True
+        return NAME_AGAIN, True                       # "which one?" was answered with something that is no place: ask the name again
     memory["waiting"] = False
     return None
 

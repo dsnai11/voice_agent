@@ -69,9 +69,11 @@ def identity(text: str) -> list:
     out = []
     ai = _has(r"\b(?:ai|a\.i\.?|ay\s*aai|robot|machine|bot|computer|tele\s*-?\s*(?:caller|collar|kaller|color)|collar|caller|recording|insaan|insan|human|real\s+person|aadmi)\b", low) \
         and _has(r"\b(?:aap|tum|you)\b|\bho\b|\bho\s*\?", low) and _has(r"\b(?:ho|hain|hai|are\s+you)\b", low) and not _has(r"\b(?:loan|emi|branch|business|baat\s+kara\w*)\b", low)
-    who = _has(r"\baap\s+(?:kaun|kon|kun)\b(?!\s*s[aei]\b)|\b(?:kaun|kon)\s+(?:ho|hain|bol\s+rah\w*|baat\s+kar\s+rah\w*)\b|\bkahan\s+se\s+(?:bol|baat|call|phone)|\bkis\s+company\s+se\b|\bwho\s+(?:are\s+you|is\s+this)\b", low)
+    who = _has(r"\baap\s+(?:ho\s+)?(?:kaun|kon|kun)\b(?!\s*s[aei]\b)|\bho\s+(?:aap\s+)?(?:kaun|kon)\b|\b(?:kaun|kon)\s+(?:ho|hain|bol\s+rah\w*|baat\s+kar\s+rah\w*)\b|\bkahan\s+se\s+(?:bol|baat|call|phone)|\bkis\s+company\s+se\b|\bwho\s+(?:are\s+you|is\s+this)\b", low)
     why = _has(r"\b(?:call|phone|fon)\b[^.?]{0,25}\b(?:kyun|kyu|kyo|kyon|kis\s*liye)\b|\b(?:kyun|kyu|kyo|kyon|kis\s*liye)\b[^.?]{0,25}\b(?:call|phone|fon)\b|\bwhy\s+(?:did\s+you|are\s+you)\s+call", low)
     doing = _has(r"\bkya\s+kar\s+rah[ei]\s+ho\b", low)
+    if _has(r"\b(?:md|ceo|cfo|director|chairman|owner|maalik|malik|manik|maanik)\b", low):
+        who = False                     # "managing director kaun hain?" is not "who are you?"
     if who or doing or (ai and _has(r"\baap\s+(?:kaun|kon)\b", low)):
         out.append(WHO_LINE)
     if ai:

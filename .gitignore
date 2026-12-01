@@ -18,6 +18,7 @@ ria_handover.zip
 # secrets
 .env
 *.key
+certs/
 
 # local Python environment and model files
 .venv/

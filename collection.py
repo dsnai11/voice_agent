@@ -79,6 +79,8 @@ def lines(c: dict) -> dict:
         "noc_pending": f"जी, मैं आपकी रिक्वेस्ट नोट कर लेती हूँ। टीम या ब्रांच आपका अकाउंट और बाकी चार्ज चेक करके एन ओ सी की स्थिति बताएगी। {ask_date}",
         "how_pay": f"जी, किस्त जमा करने का सही तरीक़ा आपकी ब्रांच बता देगी, आप ब्रांच में जाकर भी जमा कर सकते हैं। {ask_date}",
         "other_question": f"जी, इसकी सही जानकारी हमारी टीम आपको देगी। {ask_date}",
+        **{f"promise_{key}": f"ठीक है, मैंने नोट कर लिया है कि आप {words} किस्त जमा करेंगे। {_REMIND}" for key, words in WHEN_WORDS.items()},
+        "promise_plain": f"ठीक है, मैंने आपकी बात नोट कर ली है। {_REMIND}",
         "ask_callback": "कोई बात नहीं जी। मैं आपको किस समय कॉल करवाऊँ?",
         "callback_noted": "ठीक है जी, टीम आपको उसी समय कॉल करेगी।",
         "dispute_noted": "जी, मैंने आपकी बात नोट कर ली है। टीम आपका अकाउंट चेक करके आपसे संपर्क करेगी।",
@@ -130,6 +132,55 @@ NO_ONLY = {"nahi", "nahin", "nahee", "nai", "no", "naa", "na", "नहीं", "
 IDENTITY = r"bol rah[aie]|bol rha|bol rhi|speaking|hi h(oo|u)n|बोल रहा|बोल रही"
 YES_W = r"\b(haan?|han|haanji|hanji|ji|yes|bilkul|sahi|bol raha|bol rahi|boliye|bolo|speaking|hao)\b|हाँ|हां|जी|बोलिए|बोल रहा|बोल रही"
 NO_W = r"\b(nahi|nahin|nahee|nai|no|naa|koni)\b|नहीं|ना\b"
+
+
+# ------------------------------------------------------------------ what the customer said about WHEN
+# "agle mahine" is not a date: she repeats what was said, and says "your date" only when a day was named (owner, 2026-12-01).
+_REMIND = "ध्यान रखिए, किस्त ज़रूर जमा होनी चाहिए।"
+WHEN_WORDS = {"today": "आज", "tomorrow": "कल", "day_after": "परसों", "this_week": "इसी हफ्ते", "next_week": "अगले हफ्ते", "this_month": "इसी महीने",
+              "month_end": "महीने के आख़िर में", "next_month": "अगले महीने", "few_days": "कुछ दिनों में", "salary": "सैलरी आने के बाद",
+              "monday": "सोमवार को", "tuesday": "मंगलवार को", "wednesday": "बुधवार को", "thursday": "गुरुवार को", "friday": "शुक्रवार को",
+              "saturday": "शनिवार को", "sunday": "रविवार को"}
+_NEXT = r"(?:agl[aei]|agale|next|aane\s*wal[aei]|अगले|अगला|अगली)"
+_THIS = r"(?:is|isi|iss|issi|this|इस|इसी)"
+_MONTH = r"(?:mahin\w*|maheen\w*|month|महीन\w*)"
+_WEEK = r"(?:haft\w*|week|हफ्त\w*|सप्ताह)"
+_WHEN_PATTERNS = (
+    ("month_end", _MONTH + r".{0,14}(?:end|aakhir|akhir|aakhri|आख़िर|आखिर)|(?:end|aakhir|akhir)\s+(?:of\s+)?(?:the\s+)?" + _MONTH),
+    ("next_month", _NEXT + r"\s+" + _MONTH),
+    ("next_week", _NEXT + r"\s+" + _WEEK),
+    ("this_month", _THIS + r"\s+" + _MONTH),
+    ("this_week", _THIS + r"\s+" + _WEEK),
+    ("salary", r"(?:salary|pagaa?r|tankhw?a\w*|सैलरी|तनख्वाह).{0,20}(?:baad|bad\b|aate|aane|aayegi|aaegi|milte|milne|बाद|आते|आने)"),
+    ("few_days", r"\bdin(?:on)?\s+(?:mein|me|m|baad|bad|ke\s+andar)\b|\bdays?\b|दिन\s*(?:में|बाद)"),
+    ("monday", r"somvaa?r|somwar|monday|सोमवार"), ("tuesday", r"mangal\s*v?w?aa?r|mangal\b|tuesday|मंगलवार"),
+    ("wednesday", r"budh\s*v?w?aa?r|budh\b|wednesday|बुधवार"), ("thursday", r"guru\s*v?w?aa?r|\bguru\b|brihaspati|thursday|गुरुवार"),
+    ("friday", r"shukr\w*|friday|शुक्रवार"), ("saturday", r"shaniv\w*|shaniwar|saturday|शनिवार"), ("sunday", r"ravivaa?r|itvaa?r|itwar|sunday|रविवार"),
+    ("day_after", r"\bpars[oa]n?\b|day\s+after|परसों"), ("tomorrow", r"\bkal\b|tomorrow|कल"), ("today", r"\baaj\b|\btoday\b|आज"),
+)
+_NUMBER = (r"(?:\d{1,2}|ek|pehli|pahli|do|doosri|dusri|teen|teesri|tisri|chaar|char|chauthi|paanch|panch|paanchvi|chhe|chhah|saat|aath|nau|das|dus|gyarah|barah|baarah|terah|chaudah|pandrah|"
+           r"solah|satrah|atharah|unnis|bees|ikkees|ikkis|baees|bais|teis|teees|chaubees|pachees|pachis|chhabbees|sattaees|attaees|untees|tees|ikattees|first|second|third|fifth|tenth|fifteenth|twentieth|"
+           r"एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस|पंद्रह|बीस|पच्चीस|तीस)")
+_MONTH_NAME = r"(?:january|february|march|april|may|june|july|august|september|october|november|december|janvari|farvari|march|aprail|agast|sitambar|aktubar|navambar|disambar|जनवरी|फरवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर)"
+_A_DATE = (r"(?<!\w)" + _NUMBER + r"(?:\s*(?:st|nd|rd|th|वीं))?\s*(?:tarik\w*|taarik\w*|tareekh|tarekh|tarkh|date|तारीख\w*|तारीख़)",
+           r"(?:tarik\w*|taarik\w*|tareekh|date|तारीख़?)\s+" + _NUMBER + r"(?!\w)",
+           r"(?<!\w)" + _NUMBER + r"(?:\s*(?:st|nd|rd|th))?\s+" + _MONTH_NAME, _MONTH_NAME + r"\s+(?:ki\s+|की\s+)?" + _NUMBER + r"(?:\s*(?:st|nd|rd|th))?(?!\w)",
+           r"(?<!\w)\d{1,2}(?:\s*(?:st|nd|rd|th))?\s+(?:ko|tak|को|तक)(?!\w)", r"^\W*" + _NUMBER + r"(?:\s+(?:ko|tak))?\W*$")
+_NO_DATE_YET = r"(?:tarik\w*|taarik\w*|tareekh|date|तारीख़?)\s+(?:\w+\s+){0,3}?(?:nahi|nahin|nai|नहीं)\s+(?:bata|pata|de\b|bol|बता|पता)|pata\s+(?:nahi|nahin)\s+kab|kab\s+(?:\w+\s+){0,3}?pata\s+(?:nahi|nahin)"
+
+
+def said_when(t: str) -> str:
+    """"date" when a day of the month was named, else a key of WHEN_WORDS, else "" (time spoken of, but nothing she can repeat)."""
+    if any(re.search(p, t.strip()) for p in _A_DATE):
+        return "date"
+    return next((key for key, pattern in _WHEN_PATTERNS if re.search(pattern, t)), "")
+
+
+def promise_key(t: str) -> str:
+    when = said_when(t)
+    if when == "date":
+        return "promise_noted"
+    return f"promise_{when}" if when else "promise_plain"
 
 
 class CollectionCall:
@@ -267,7 +318,7 @@ class CollectionCall:
         if _has(t, DISPUTE):
             return self._end("dispute_noted", "dispute", raw)
         if _has(t, FUTURE) and _has(t, DATE):
-            return self._end("promise_noted", "promise_to_pay", raw)
+            return self._end(promise_key(t), "promise_to_pay", raw)
         return self._go("date", "after_details", raw)
 
     def _question(self, t, raw):
@@ -295,8 +346,8 @@ class CollectionCall:
         if _has(t, HARD):
             return self._go("hard_date", "hardship_ask", raw)
         if _has(t, FUTURE):
-            if _has(t, DATE):
-                return self._end("promise_noted", "promise_to_pay", raw)
+            if _has(t, DATE) or said_when(t):
+                return self._end(promise_key(t), "promise_to_pay", raw)
             return self._go("date", "ask_date", raw)
         if _has(t, PAID) and not _has(t, NO_W):
             return self._go("paid_detail", "ask_paid_detail", raw)
@@ -311,8 +362,8 @@ class CollectionCall:
             return question
         if _has(t, NO_W):
             return self._go("date", "ask_date", raw)
-        if _has(t, DATE):
-            return self._end("promise_noted", "promise_to_pay", raw)
+        if _has(t, DATE) or said_when(t):
+            return self._end(promise_key(t), "promise_to_pay", raw)
         if _has(t, IDENTITY) or self.customer["name"] in t or self.customer["name_en"].lower() in t:
             return self._again("emi_repeat")                # "haan, main hi bol raha hoon" says who is speaking, not that it is paid
         if _has(t, YES_W):                                  # "haan" to "have you paid?"
@@ -334,8 +385,8 @@ class CollectionCall:
             return answer
         if _has(t, PAID) and not _has(t, NO_W) and not _has(t, FUTURE):
             return self._go("paid_detail", "ask_paid_detail", raw)
-        if _has(t, DATE) or re.search(r"\d", t):
-            return self._end("promise_noted", "promise_to_pay", raw)
+        if (_has(t, DATE) or said_when(t) or re.search(r"\d", t)) and not (_has(t, _NO_DATE_YET) and said_when(t) != "date"):
+            return self._end(promise_key(t), "promise_to_pay", raw)
         if _has(t, HARD) and self.stage != "hard_date":
             return self._go("hard_date", "hardship_ask", raw)
         question = self._question(t, raw)
@@ -357,8 +408,8 @@ class CollectionCall:
         answer = self._approved(t, raw)
         if answer:
             return answer
-        if _has(t, DATE) or re.search(r"\d", t):
-            return self._end("promise_noted", "debit_issue", raw)
+        if (_has(t, DATE) or said_when(t) or re.search(r"\d", t)) and not (_has(t, _NO_DATE_YET) and said_when(t) != "date"):
+            return self._end(promise_key(t), "debit_issue", raw)
         return self._date(t, raw, "team_followup", "debit_issue")
 
     def _done(self, t, raw):
