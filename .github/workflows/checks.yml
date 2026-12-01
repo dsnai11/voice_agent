@@ -1,0 +1,25 @@
+# Runs ci/checks.py on every push and pull request. It needs no secrets and may only read the repository.
+name: Ria checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the packages the reply rules need
+        run: pip install openai==3.55.0 numpy==2.5.5 openpyxl==3.1.5 requests==2.34.2 soundfile==0.14.0
+      - name: Run the checks
+        run: python ci/checks.py
