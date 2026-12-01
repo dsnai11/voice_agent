@@ -770,7 +770,7 @@ class Flow:
                 return self._carry_on(ask.RESUME_LINE)
 
         if self.open_talk:
-            if re.search(r"\bloan\s+(?:bhi\s+)?(?:chahiye|chaahiye|chahie|lena)|\b(?:chahiye|chaahiye|lena)\b[^.?]{0,15}\bloan\b", low) and not re.search(r"\b(?:nahi|nahin|nai|no)\b|नहीं", low):
+            if (re.search(r"\bloan\s+(?:bhi\s+)?(?:chahiye|chaahiye|chahie|lena)|\b(?:chahiye|chaahiye|lena)\b[^.?]{0,15}\bloan\b", low) or ask.wants_loan_talk(text)) and not re.search(r"\b(?:nahi|nahin|nai|no)\b|नहीं", low):
                 self.open_talk, self.done, self.asked = False, False, "loan_type"       # now a loan is wanted: back to the form
             elif not intents.has_question(low) and (re.search(END_DONE, low) or re.search(END_NOW, low) or intents.has(intents.NO_TALK, low)
                                                     or re.fullmatch(r"\W*(?:(?:ji|nahi|nahin|nai|bas|no|ab|theek|thik|ok|okay|hai|dhanya\w*|shukriya|thank|thanks|you)\W+)*(?:nahi|nahin|bas|no|dhanya\w*|shukriya|thanks|you)\W*", low)):
@@ -936,7 +936,8 @@ class Flow:
             return f"{ask.LOAN_DOCS_LINE} {ask.INVITE_LINE}"
 
         if self.asked in ("loan_type", "loan_amount") and "loan_purpose" not in self.v and not looks_like_question(text) and not parse_loan_type(text) and not parse_amount(text) \
-                and re.search(r"\b(?:ke\s+liye|ke\s+lie|mein\s+(?:\w+\s+)?(?:karna|lagana|kharch)|banane|banwane|karwana)\b", low):
+                and re.search(r"\b(?:ke\s+liye|ke\s+lie|mein\s+(?:\w+\s+)?(?:karna|lagana|kharch)|banane|banwane|karwana)\b", low) \
+                and not re.fullmatch(r"\W*(?:(?:mujhe|hume|humein)\s+)?(?:business|bijness|bizness)\s+ke\s+li(?:ye|e)(?:\s+chahiye)?\W*", low):      # that names the business loan
             reason = next((word for word, pattern in PURPOSE_PATTERNS if re.search(pattern, low)), "")
             if reason:
                 self.v["loan_purpose"] = reason
@@ -985,6 +986,10 @@ class Flow:
                 if self.asked is None:
                     self.asked = self._next()
                 return edits._then(self, ask.ASK_ME_LINE)
+            # --- "loan ke baare mein discussion karna hai" in the middle of the form: yes, and carry on (the loan-type question has its own path)
+            if not self.done and self.asked not in (None, "full_name", "loan_type", "amount_confirm", "phone_confirm") and ask.wants_loan_talk(text) and not parse_loan_type(text):
+                self.paused = False
+                return edits._then(self, intents.HELP_LINE)
             # --- "mera personal kaam hai" is the reason for the loan, not a question about the personal loan
             purpose = ask.simple_purpose(text) if self.asked in ("loan_purpose", "loan_type", "loan_amount") and "loan_purpose" not in self.v and not parse_loan_type(text.lower().replace("personal kaam", "")) \
                 and not any(re.search(p, low) for _w, p in PURPOSE_PATTERNS if _w != "personal use") and (self.asked == "loan_purpose" or re.search(r"\b(?:kaam|zaroorat|zarurat|jarurat)\b", low)) else ""
@@ -1312,6 +1317,11 @@ class Flow:
             if entry:
                 bank = [{"id": forced[0], "score": 1.0, "entry": entry}] + (extra[:1] if forced == ["emi_amount"] and re.search(r"\b(?:interest|byaaj|byaj|rate)\b", low) else [])
                 question_here = True
+        # "company mein bhains par loan milta hai?": the company introduction does not answer it, and nothing is approved for that thing
+        if not forced and any(m["id"] == "company_about" for m in bank) and ask.asks_loan_on_a_thing(text) and not ask.topic_of(text)[0]:
+            bank = [{"id": "no_approved_answer", "score": 1.0, "entry": {"reply": UNSURE}}]
+            forced = ["no_approved_answer"]
+            question_here = True
         hit, key = (False, None) if forced else ask.topic_of(text)
         if hit:
             entry = {"reply": ask.WEBSITE_LINE} if key == "website" else replybank.entry(key) if key else {"reply": UNSURE}

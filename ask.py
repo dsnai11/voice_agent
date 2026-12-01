@@ -80,8 +80,26 @@ def business_place(text: str) -> str:
     return branches.find_state(after) if re.search(r"\b(?:mein|me|main|in)\b", after) else ""
 
 
+def asks_loan_on_a_thing(text: str) -> bool:
+    """"bhains par loan milta hai?", "zameen ke liye loan dete ho?": a question whether a loan is given on / for something."""
+    return bool(re.search(r"\b(?:par|pe|upar|ke\s+liye)\s+(?:bhi\s+)?(?:loan|lone)\s+(?:\w+\s+)?(?:milta|milti|milega|milegi|mil\s+sakt\w*|dete|deti|doge|hota|hoga)\b", text.lower()))
+
+
+def wants_loan_talk(text: str) -> bool:
+    """"loan ke baare mein discussion karna hai", "loan ki baat karte hain": they want to talk about taking a loan.
+    A sentence about a loan they already have, or a "no", does not count."""
+    low = text.lower()
+    if re.search(r"\b(?:nahi|nahin|nai|no|not|don'?t|chal\s+rah\w*|chalu|purana|puran[ei]|pehle\s+se|already|band|close|foreclos\w*|emi|kist|kisht|mera\s+loan|meri\s+loan)\b", low):
+        return False
+    talk = r"(?:discus+\w*|baa?t\s*(?:\w+\s+)?(?:kar\w*)|jaa?n\s*kaa?ri|jaa?nna|poo?ch+\w*|pu?ch+\w*)"
+    return bool(re.search(r"\b(?:loan|lone)\s+(?:ke|ki)\s+(?:(?:baare|bare|baarey)\s+(?:mein|me|main|m)|regarding|related|silsile\s+mein|vishay\s+mein)\s+(?:(?:mujhe|aapse|aap\s+se|aap|thod[ai]|kuch|kuchh|aur|detail\s+mein|bhi|ek\s+baar|hi)\s+){0,4}" + talk, low)
+                or re.search(r"\b(?:loan|lone)\s+(?:ki\s+baa?t|(?:ke\s+)?(?:regarding|related))\s+(?:(?:thod[ai]|bhi|hi)\s+)?kar\w*", low)
+                or re.search(r"\b(?:discuss|talk|speak|know)\w*\s+(?:to\s+you\s+)?(?:about|regarding|on)\s+(?:a\s+|the\s+|some\s+)?loan", low))
+
+
 # question -> the approved answer that belongs to it (None = nothing approved: she says the team will confirm)
 _TOPICS = (
+    ("", r"\bshare\b.{0,25}\b(?:bhaa?v|price|daam|keemat|kimat)\b"),                    # nothing approved about the share price
     ("company_facts_unknown", r"\b(?:md|m\.d|ceo|cfo|managing\s+director|director|chairman)\b.{0,30}\b(?:naam|name|kaun|kon)\b|\b(?:naam|name|kaun|kon)\b.{0,20}\b(?:md|ceo|managing\s+director|director|chairman)\b"),
     ("website", r"\bweb\s*-?\s*site\b"),
     ("company_deposit", r"\b(?:fd|f\.d\.|fixed\s+deposit|deposit)\b.{0,25}\b(?:karwa\w*|karva\w*|karte|karti|lete|leti|le\s+sakt\w*|jama|rakh\w*|hoti|milti|karaate|karate)\b|\b(?:aap|company)\b.{0,25}\b(?:fd|fixed\s+deposit|deposit)\b"),
