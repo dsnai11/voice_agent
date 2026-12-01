@@ -711,8 +711,25 @@ def several_amounts(text: str) -> list:
 MANY_RUNNING_LINE = "ठीक है जी, मैंने नोट कर लिया कि आपके लोन अभी चल रहे हैं।"
 
 
+PROBLEM_LINE = "जी, इसमें कोई दिक्कत होगी या नहीं, ये आपकी पूरी जानकारी देखकर टीम बताएगी।"
+
+
+def asks_any_problem(text: str) -> bool:
+    """A bare "koi problem to nahi hogi na?" """
+    low = text.lower().strip(" .!?")
+    return len(low.split()) <= 9 and _has(r"^(?:to\s+|toh\s+|accha\s+|aur\s+|ok\s+)?(?:isme\s+|iss?e\s+)?(?:mujhe\s+)?(?:koi\s+)?(?:problem|dikkat|pareshani|issue)\s+(?:to\s+|toh\s+)?(?:nahi|nahin|nai)\s+(?:hogi|hoga|aayegi|aaegi|hai)(?:\s+(?:na|kya))?$|^(?:koi\s+)?(?:problem|dikkat)\s+(?:hogi|hai|aayegi)\s+(?:kya|to\s+nahi)$", low)
+
+
+def wants_a_number(text: str) -> bool:
+    """"mujhe aapka number chahiye", "<someone> sir ka number do": only the company's toll-free number is ever given."""
+    low = text.lower()
+    return _has(r"\b(?:number|nambar|no\.)\b", low) and _has(r"\b(?:chahiye|chaahiye|chahie|do|dijiye|dena|de\s+do|batao|bataiye|milega|share)\b", low) \
+        and _has(r"\b(?:aapka|aapke|aapki|sir|madam|manager|company|office|branch|baithak|officer|team)\b", low) \
+        and not _has(r"\b(?:mera|meri|mere|apna|loan\s+account|account|lakh|cibil|score|registration)\b", low)
+
+
 def all_lines() -> list:
-    return [MANY_RUNNING_LINE, DIFF_LINE, WAS_ASKING_LINE, *SHORT_LOAN_LINES.values(), ALREADY_LINE, SAME_NUMBER_LINE, ASK_ME_LINE, INTERN_LINE, PHONE_KEPT_LINE, LOAN_DOCS_LINE, *(noted_line(k, a) for k, v in LOANS.items() if v[1] for a in (False, True)), *(x for v in LOANS.values() for x in (v[3], v[4]) if x), ITR_LINE, VISIT_HOME_LINE, PATTA_LINE, ONLY_ID_LINE, *LATER_LINES.values(), WANT_OR_RUNNING_LINE, TOWN_LINE, OPEN_DAYS_LINE, TIMING_LINE, SUNDAY_LINE, VISIT_LINE, TWO_CITIES_LINE, HEARD_BUSINESS_LINE, INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
+    return [PROBLEM_LINE, MANY_RUNNING_LINE, DIFF_LINE, WAS_ASKING_LINE, *SHORT_LOAN_LINES.values(), ALREADY_LINE, SAME_NUMBER_LINE, ASK_ME_LINE, INTERN_LINE, PHONE_KEPT_LINE, LOAN_DOCS_LINE, *(noted_line(k, a) for k, v in LOANS.items() if v[1] for a in (False, True)), *(x for v in LOANS.values() for x in (v[3], v[4]) if x), ITR_LINE, VISIT_HOME_LINE, PATTA_LINE, ONLY_ID_LINE, *LATER_LINES.values(), WANT_OR_RUNNING_LINE, TOWN_LINE, OPEN_DAYS_LINE, TIMING_LINE, SUNDAY_LINE, VISIT_LINE, TWO_CITIES_LINE, HEARD_BUSINESS_LINE, INVITE_LINE, RESUME_LINE, RANGE_LINE, EMI_LINE, SAY_AGAIN_LINE] + CONTACT_LINES + [WEBSITE_LINE] + ([local_fact("owner")] if local_fact("owner") else [])
 
 
 # words every sentence has: sharing only these with a saved question does not make them about the same thing

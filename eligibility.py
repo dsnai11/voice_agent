@@ -105,6 +105,8 @@ def answer(text: str, loan_type=None):
     low = text.lower()
     if not re.search(_ASKS, low) or re.search(_NOT_THIS, low) or re.search(_OWN_STATEMENT, low):
         return None
+    if re.search(r"\b(?:company|compani|laxmi|lakshmi)\b.{0,25}\b(?:kitne|kitna)\s+(?:saal|sal)\s+(?:se|puran[ai])\b", low) and not re.search(r"\b(?:job|naukri|nokri|kaam|experience|meri|mera|business|chahiye)\b", low):
+        return None                                      # how old OUR company is: the saved company answer
     named = product_of(text)
     aspects = [name for name, pattern in _ASPECTS if re.search(pattern, low)]
     if "partner" in aspects:                              # "partner kyun karein?" is the term-loan page: for lending institutions

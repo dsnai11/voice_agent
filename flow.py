@@ -755,6 +755,7 @@ class Flow:
         rest = re.sub(r"\byou have (?:a|an|another) (?:incoming )?call(?: from [\d ]+)?\s*\.?", " ", text, flags=re.I).strip()
         text = rest or text
         text = re.sub(r"\bprocessor\b", "process", text, flags=re.I)
+        text = re.sub(r"\b(saa?re|sabhi)\s+roz\b(?=\s+ke\s+ba+re)", r"\1 loans", text, flags=re.I)
         low = text.lower()
         captured, ack = [], None
 
@@ -934,7 +935,30 @@ class Flow:
             self.paused = not self.done
             return f"{ask.LOAN_DOCS_LINE} {ask.INVITE_LINE}"
 
+        if self.asked in ("loan_type", "loan_amount") and "loan_purpose" not in self.v and not looks_like_question(text) and not parse_loan_type(text) and not parse_amount(text) \
+                and re.search(r"\b(?:ke\s+liye|ke\s+lie|mein\s+(?:\w+\s+)?(?:karna|lagana|kharch)|banane|banwane|karwana)\b", low):
+            reason = next((word for word, pattern in PURPOSE_PATTERNS if re.search(pattern, low)), "")
+            if reason:
+                self.v["loan_purpose"] = reason
+                self._save(details={"loan_purpose": reason})
+                return edits._then(self, edits.NOTED_LINE)
+
         if self.asked not in ("phone_confirm", "amount_confirm"):
+            # --- somebody's phone number: only the company's own contact is given
+            if ask.wants_a_number(text):
+                self.paused = not self.done
+                return f"{ask.CONTACT_LINE} {ask.INVITE_LINE}"
+            # --- "koi problem to nahi hogi na?"
+            if ask.asks_any_problem(text):
+                self.paused = not self.done
+                return f"{ask.PROBLEM_LINE} {ask.INVITE_LINE}"
+            # --- "das saal se chal raha hai": how long the work or business has been going
+            if self.asked != "work_tenure" and "work_tenure" not in self.v and self.v.get("employment") != "salaried" and not looks_like_question(text) \
+                    and re.search(r"\b(?:saal|sal|mahin\w*)\s+se\s+(?:\w+\s+)?chal\s+(?:raha|rahi|rha)\b", low) and not re.search(r"\b(?:loan|emi|kist)\b", low) and parse_duration_years(text) is not None:
+                years = parse_duration_years(text)
+                self.v["work_tenure"] = f"{round(years * 12)} months" if years < 1 else f"{years:g} years"
+                self._save(details={"business_vintage": self.v["work_tenure"]})
+                return edits._then(self, edits.NOTED_LINE)
             # --- "aapne mera naam kya save kiya?", "maine kitna loan bataya, bhool gaye?"
             noted = ask.recall(text, self.v, devanagari_name(self.call.form.get("full_name") or self.v.get("full_name") or ""), self.phone_pending or "")
             if noted:
