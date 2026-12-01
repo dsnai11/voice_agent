@@ -21,11 +21,12 @@ import time
 import uuid
 from collections import OrderedDict
 from datetime import datetime
+from urllib.parse import urlparse
 
 import numpy as np
 import requests
 import uvicorn
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 # ------------------------------ SETTINGS ------------------------------
@@ -97,6 +98,7 @@ import lang as lang_mod  # noqa: E402
 import replybank  # noqa: E402
 import collection  # noqa: E402
 import sales_topup  # noqa: E402
+import hardclips  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -319,6 +321,50 @@ def index():
 @app.get("/crm")
 def crm_page():
     return FileResponse(os.path.join(WEB_DIR, "crm.html"))
+
+
+# --- the hard-clip list: it plays callers' recordings, so it opens ONLY on this PC, never over the local network (which has no password)
+def _this_pc_only(request: Request) -> bool:
+    here = ("127.0.0.1", "::1", "localhost")
+    origin = request.headers.get("origin")
+    return bool(request.client and request.client.host in ("127.0.0.1", "::1") and request.url.hostname in here
+                and (not origin or urlparse(origin).hostname in here))
+
+
+def _not_here():
+    return JSONResponse({"error": "This page opens only on Ria's own computer, at localhost."}, status_code=403)
+
+
+@app.get("/clips")
+def clips_page(request: Request):
+    return FileResponse(os.path.join(WEB_DIR, "clips.html")) if _this_pc_only(request) else _not_here()
+
+
+@app.get("/api/clips")
+def api_clips(request: Request, show: str = "todo"):
+    if not _this_pc_only(request):
+        return _not_here()
+    return JSONResponse(hardclips.listing(db.EXCEL_PATH, "done" if show == "done" else "todo"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/clips/audio/{stamp}")
+def api_clip_audio(request: Request, stamp: str):
+    if not _this_pc_only(request):
+        return _not_here()
+    path = hardclips.audio_path(stamp)
+    return FileResponse(path, media_type="audio/wav", headers={"Cache-Control": "no-store"}) if path else JSONResponse({"error": "no such clip"}, status_code=404)
+
+
+@app.post("/api/clips/{stamp}")
+async def api_clip_save(request: Request, stamp: str):
+    if not _this_pc_only(request) or "application/json" not in request.headers.get("content-type", ""):
+        return _not_here()
+    try:
+        body = await request.json()
+        ok = hardclips.save(stamp, str(body.get("status", "")), body.get("said", ""), body.get("signs"))
+    except (ValueError, AttributeError, TypeError):
+        ok = False
+    return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
 
 
 @app.get("/api/demo-crm")

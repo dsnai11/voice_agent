@@ -99,5 +99,16 @@ check("goodbye in the middle of the form ends the call", call.finished, r)
 for line in ("Meri EMI ke baare mein baat karni hai.", "Loan ke baare mein interest rate kitna hai poochna hai."):
     check(f"not plain loan talk: {line}", not ask.wants_loan_talk(line))
 
+# 4. the hard-clip list: only plain clip numbers can be asked for, and saving needs a real clip
+import hardclips  # noqa: E402
+
+for bad in ("../x", "..%2F..%2Fserver.py", "", "abc", "1796000000000.wav"):
+    check(f"strange clip name refused: {bad!r}", hardclips.audio_path(bad) is None and not hardclips.save(bad, "noise"))
+check("loud sound with no words is listed", hardclips.signs_for("", 2.0, 0.2, 0.001) == ["sound with no words heard"])
+check("faint sound with no words is not listed", hardclips.signs_for("", 2.0, 0.005, 0.001) == [])
+server = open("server.py", encoding="utf-8").read()
+for route in ("def clips_page", "def api_clips", "def api_clip_audio", "def api_clip_save"):
+    check(f"{route} is limited to this computer", "_this_pc_only(request)" in server.split(route, 1)[-1][:400])
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
