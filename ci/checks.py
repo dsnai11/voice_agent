@@ -2,6 +2,8 @@
 no recordings, no saved calls, no AI model, no voice, no passwords or keys.
 
 Run from the repository folder:   python ci/checks.py
+
+When a fault in Ria's replies is fixed, add a made-up example of it here in the same push.
 """
 import contextlib, io, json, os, subprocess, sys, tempfile
 
@@ -77,6 +79,23 @@ call, r = talk(NAME, "Vehicle loan", "Kya aapki company mein bhains par loan mil
 check("nothing approved: no company introduction instead", flow.UNSURE in r, r)
 call, r = talk(NAME, "Vehicle loan", "Aap call kaat do")
 check("the call ends when asked", call.finished, r)
+call, r = talk(NAME, "Business ke liye chahiye")
+check("'business ke liye' chooses the business loan", call.flow.v.get("loan_type") == "business", (call.flow.v, r))
+call, r = talk(NAME, "Vehicle loan", "Aapki company ka share price kya hai?")
+check("share price: nothing approved", flow.UNSURE in r, r)
+call, r = talk(NAME, "Aapki company ke baare mein batao")
+check("company introduction still given", "जयपुर" in r, r)
+FORM = (NAME, "Personal loan", "paanch lakh", "shaadi ke liye", "job karta hoon", "tees hazaar")
+call, r = talk(*FORM)
+asked_next = call.flow.asked
+check("salary noted and the form moves on", call.flow.v.get("monthly_income") and asked_next != "monthly_income", (call.flow.v, asked_next, r))
+call, r = talk(*FORM, "Mujhe vehicle loan ke baare mein bhi batao")
+asks_salary = any(q in r for qs in flow.INCOME_Q.values() for q in qs) or any(q in r for q in flow.QUESTIONS["monthly_income"])
+check("another loan asked about: salary is not asked again", not asks_salary and call.flow.v.get("monthly_income"), (call.flow.v, r))
+call, r = talk(NAME, "Personal loan", "Mera CIBIL score paanch sau hai")
+check("a low CIBIL score never ends the call", not call.finished, r)
+call, r = talk(NAME, "Personal loan", "paanch lakh", "Theek hai, bye, phone rakhta hoon")
+check("goodbye in the middle of the form ends the call", call.finished, r)
 for line in ("Meri EMI ke baare mein baat karni hai.", "Loan ke baare mein interest rate kitna hai poochna hai."):
     check(f"not plain loan talk: {line}", not ask.wants_loan_talk(line))
 
