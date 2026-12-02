@@ -21,7 +21,7 @@ _LOCK = threading.Lock()
 OUTCOMES = {"promise_to_pay": "Promised to pay", "paid_claimed": "Says already paid (team to check)", "hardship": "Money problem (team to follow up)",
             "debit_issue": "EMI not debited (team to check)", "callback": "Asked to be called back", "wrong_person": "Wrong person",
             "not_available": "Customer not available", "dispute": "Disputes the loan or amount", "stop_calling": "Asked not to be called",
-            "team_followup": "Team to follow up", "incomplete": "Call ended early"}
+            "team_followup": "Team to follow up", "incomplete": "Call ended early", "complaint": "Complaint or conduct problem (senior to call back)"}
 
 
 def customers() -> list:
@@ -79,6 +79,27 @@ def lines(c: dict) -> dict:
         "noc_pending": f"जी, मैं आपकी रिक्वेस्ट नोट कर लेती हूँ। टीम या ब्रांच आपका अकाउंट और बाकी चार्ज चेक करके एन ओ सी की स्थिति बताएगी। {ask_date}",
         "how_pay": f"जी, किस्त जमा करने का सही तरीक़ा आपकी ब्रांच बता देगी, आप ब्रांच में जाकर भी जमा कर सकते हैं। {ask_date}",
         "other_question": f"जी, इसकी सही जानकारी हमारी टीम आपको देगी। {ask_date}",
+        # A1-A5
+        "call_hours": "जी, हम सिर्फ़ सुबह आठ बजे से शाम सात बजे के बीच कॉल करते हैं। आप जिस टाइम पर बात करना चाहें वो बता दीजिए, मैं नोट कर लेती हूँ।",
+        "family_calls": f"जी, मैं आपकी बात नोट कर लेती हूँ, टीम इसे देखेगी। हमारी कोशिश आपसे ही आपकी किस्त के बारे में बात करने की रहती है। {ask_date}",
+        "harassment": _bank("harassment", "जी, आपको जो परेशानी हुई उसके लिए सॉरी। मैं इसे अभी नोट कर रही हूँ और सीनियर से आपको कॉलबैक करवाती हूँ।"),
+        "home_visit": f"जी, इस बारे में मैं यहाँ कुछ पक्का नहीं बोल सकती। टीम आपसे बात करके बताएगी। {ask_date}",
+        "complaint_escalation": _bank("complaint_escalation", "जी, आप टोल-फ्री नंबर एक आठ शून्य शून्य, एक दो एक, सात सात चार सात पर शिकायत दर्ज करा सकते हैं।"),
+        # B1-B15
+        "emi_due": _bank("emi_due_date", "जी, ईएमआई आमतौर पर हर महीने की पाँच तारीख को देय होती है, और सही तारीख आपके लोन एग्रीमेंट में लिखी होगी।") + " " + ask_date,
+        "bounce_why": "जी, आमतौर पर ऐसा तब होता है जब किस्त की तारीख़ पर अकाउंट में पूरा बैलेंस न हो या बैंक की तरफ़ से कोई दिक्कत हो। सही वजह टीम आपका अकाउंट देखकर बताएगी। आप किस तारीख़ तक बैलेंस रख पाएँगे?",
+        "mandate_change": f"जी, बैंक अकाउंट बदलने पर नया मैंडेट देना पड़ सकता है। मैं आपकी रिक्वेस्ट नोट कर लेती हूँ, टीम या ब्रांच आपको प्रोसेस बताएगी। तब तक आप ब्रांच में किस्त जमा कर सकते हैं। {ask_date}",
+        "debited_missing": "जी, मैं इसे नोट कर लेती हूँ, टीम बैंक से मिलान करके चेक करेगी। पेमेंट का मैसेज या रेफ़रेंस नंबर आपके पास हो तो ब्रांच में दिखा दीजिए।",
+        "account_info": f"जी, ये आपका लोन अकाउंट देखकर ही बताया जा सकता है। मैं आपकी रिक्वेस्ट नोट कर लेती हूँ, टीम या ब्रांच पूरा हिसाब बता देगी। {ask_date}",
+        "receipt_cheque": f"जी, ब्रांच में जमा करने पर रसीद ज़रूर लीजिए। चेक या कैश का सही तरीक़ा ब्रांच बता देगी। ऑनलाइन पेमेंट का कन्फ़र्मेशन मैसेज संभाल कर रखिए। {ask_date}",
+        "branch_contact": f"जी, आप टोल-फ्री नंबर एक आठ शून्य शून्य, एक दो एक, सात सात चार सात पर बात कर सकते हैं, वहाँ ब्रांच और अधिकारी की जानकारी मिल जाएगी। {ask_date}",
+        "extension": "जी, समय, आधी किस्त, तारीख़ बदलने या सेटलमेंट का फ़ैसला मैं यहाँ नहीं कर सकती। आपकी रिक्वेस्ट नोट करके कलेक्शंस टीम आपसे बात करेगी। आपको किस दिन और किस टाइम पर कॉल करवा दूँ?",
+        "credit_impact": f"जी, किस्त समय पर न भरने का असर क्रेडिट रिपोर्ट पर पड़ सकता है, क्योंकि कंपनी की जानकारी क्रेडिट ब्यूरो को जाती है। सही समय टीम बताएगी। {ask_date}",
+        "legal_unsure": f"जी, इस बारे में मैं यहाँ कुछ पक्का नहीं बोल सकती, ये आपके लोन एग्रीमेंट और अकाउंट पर निर्भर करता है। टीम आपसे बात करेगी। {ask_date}",
+        "foreclosure": "जी, लोन जल्दी बंद करने पर चार्ज लग सकता है। सही रकम और पेपर्स की जानकारी टीम या ब्रांच बताएगी। मैं कॉलबैक नोट कर लेती हूँ, किस टाइम पर करवाऊँ?",
+        "rc_papers": f"जी, पेपर्स की स्थिति टीम या ब्रांच आपका अकाउंट देखकर बताएगी। आप किस तारीख़ तक बकाया किस्त जमा कर पाएँगे?",
+        "emergency": _bank("hardship", "समझ सकती हूँ जी, कभी-कभी ऐसा हो जाता है। मैं कोई दबाव नहीं डाल रही, बस बताइए किस दिन और किस टाइम पर टीम से बात करवा दूँ?"),
+        "other_loan": "जी, नए लोन के लिए मैं आपकी रिक्वेस्ट नोट कर लेती हूँ, टीम आपसे बात करेगी। फ़िलहाल बकाया किस्त का ध्यान रखिए।",
         **{f"promise_{key}": f"ठीक है, मैंने नोट कर लिया है कि आप {words} किस्त जमा करेंगे। {_REMIND}" for key, words in WHEN_WORDS.items()},
         "promise_plain": f"ठीक है, मैंने आपकी बात नोट कर ली है। {_REMIND}",
         "ask_callback": "कोई बात नहीं जी। मैं आपको किस समय कॉल करवाऊँ?",
@@ -97,12 +118,12 @@ WRONG = r"wrong number|galat number|rong number|गलत नंबर|ग़ल
 STOP = r"(call|phone|fon|कॉल|फोन|फ़ोन)\s*(mat|na |nahi|मत|न )|mat karo call|band karo call|pareshan mat|परेशान मत"
 DISPUTE = r"loan (hi )?(nahi|nahin) liya|maine koi loan|galat amount|amount galat|galat hai|fraud|fraad|लोन नहीं लिया|ग़लत है|गलत है"
 BUSY = r"busy|vyast|baad m(e|ei)n? (call|phone|baat)|baad me|abhi baat nahi|gaadi chala|driving|meeting|व्यस्त|बाद में"
-AWAY = r"(ghar|yahan|yaha)\s*(pe |par )?(nahi|nahin)|bahar (gaye|gaya|hai)|so rahe|available nahi|घर पर नहीं|बाहर गए|नहीं हैं"
-DEBIT = r"(kati|kata|katta|katti|debit|cut)\s*(hi )?(nahi|nahin)|(nahi|nahin)\s*(kati|kata|cut|debit)|auto ?debit|mandate|nach|कटी नहीं|नहीं कटी|नहीं कटा"
+AWAY = r"\babhi (nahi|nahin) (hai|hain|hen)\b|(ghar|yahan|yaha)\s*(pe |par )?(nahi|nahin)|bahar (gaye|gaya|hai)|so rahe|available nahi|घर पर नहीं|बाहर गए|नहीं हैं"
+DEBIT = r"(nahi|nahin)\s*(kat|kate|kata)\b|(kat|kate)\s*(nahi|nahin)|(kati|kata|katta|katti|debit|cut)\s*(hi )?(nahi|nahin)|(nahi|nahin)\s*(kati|kata|cut|debit)|auto ?debit|mandate|nach|कटी नहीं|नहीं कटी|नहीं कटा"
 FUTURE = r"dung[aie]|doonga|denge|karung[aie]|karoong[aie]|karenge|kar dega|bharung[aie]|bhar d(u|oo)ng|de d(u|oo)ng|hojaega|ho jaega|ho jayega|करूँगा|करूंगा|दूँगा|दूंगा|देंगे|करेंगे|भर दूं|भर दूँ|हो जाएगा"
 DATE = r"\bkal\b|\baaj\b|parso|tarik|taarik|tareekh|salary (aate|aane|ke baad)|hafte|week|mahine|month|somvaar|somwar|mangal|budh|guru|shukr|shanivar|ravivar|monday|tuesday|wednesday|thursday|friday|saturday|sunday|din (me|mein|baad)|january|february|march|april|may\b|june|july|august|september|october|november|december|\d+\s*(tak|ko|date)|कल|आज|परसों|तारीख|तारीख़|हफ्ते|महीने|नवंबर|दिसंबर"
-PAID = r"(jama|bhar|pay|paid|payment|kist|emi|installment)[^.?!]{0,25}(kar d[iy]|kar chuk|ho gay|ho chuk|di thi|diya tha|bhar di|chuka)|already|kar di hai|kar diya hai|bhar di|bhar diya|jama kar di|de diya|de di |paid|जमा कर दी|जमा कर दिया|भर दी|भर दिया|जमा हो गई|कर चुका"
-HARD = r"pais[ae]\s*(nahi|nahin|nai)|nahi hai pais|dikkat|problem|pareshani|naukri|job (chali|chhut)|bimaar|bimar|hospital|nuksaan|kaam band|tangi|पैसे नहीं|दिक्कत|परेशानी|बीमार|नौकरी"
+PAID = r"\b(de|bhar|jama kar|pay kar)\s*chuk(a|i|e)\b|\bpehle hi (de|bhar|jama)\b|(phone ?pe|phonepe|google ?pay|gpay|paytm|upi|net ?banking|online|cash|cheque|branch|app)[^.?!]{0,25}(kiya tha|kar diya|kar di |kar chuk|de diya|de di |bhej diya|bhej di|kiya hai)|(jama|bhar|pay|paid|payment|kist|emi|installment)[^.?!]{0,25}(kar d[iy]|kar chuk|ho gay|ho chuk|di thi|diya tha|bhar di|chuka)|already|kar di hai|kar diya hai|bhar di|bhar diya|jama kar di|de diya|de di |paid|जमा कर दी|जमा कर दिया|भर दी|भर दिया|जमा हो गई|कर चुका"
+HARD = r"business (band|thap|nahi chal)|dhandh\w* (band|thap|mand)|kaam (band|nahi chal)|haath tang|tangi\b|aarthik|financial (problem|issue|trouble)|nuksan|ghata\b|kamai (nahi|band)|income (nahi|band)|pais[ae]\s*(nahi|nahin|nai)|nahi hai pais|dikkat|problem|pareshani|naukri|job (chali|chhut)|bimaar|bimar|hospital|nuksaan|kaam band|tangi|पैसे नहीं|दिक्कत|परेशानी|बीमार|नौकरी"
 PENALTY = r"penalty|penlty|charge|late fee|jurmana|byaj|byaaj|पेनल्टी|चार्ज|जुर्माना|ब्याज"
 HOWPAY = r"kaise (jama|bhar|pay|de)|kahan (jama|bhar|pay|de)|kidhar jama|online|upi|phone ?pe|google ?pay|link bhej|कैसे जमा|कहाँ जमा|ऑनलाइन"
 AMOUNT = r"kitn[ie]\s*(kist|emi|rupe|rupa|paise|amount|ki hai|hai)|kitna\s*(amount|paisa|rupaya|baaki|dena|bharna)|amount kya|kaun si kist|konsi kist|kab ki (kist|thi)|कितनी किस्त|कितना|कितने रुपये|कौन सी किस्त"
@@ -137,6 +158,52 @@ NO_W = r"\b(nahi|nahin|nahee|nai|no|naa|koni)\b|नहीं|ना\b"
 # ------------------------------------------------------------------ what the customer said about WHEN
 # "agle mahine" is not a date: she repeats what was said, and says "your date" only when a day was named (owner, 2026-12-01).
 _REMIND = "ध्यान रखिए, किस्त ज़रूर जमा होनी चाहिए।"
+
+# ------------------------------------------------------------------ owner-approved collection answers A1-A5, B1-B15 and C1-C4 (2026-12-02)
+_QUESTION_WORDS = r"\?|\b(kya|kaise|kab|kitn[aei]|kyun|kyu|kyon|kaun|kahan|kaha|kis|kisko|sakta|sakte|sakti|milega|milegi|hoga|hogi|lagega|lagegi|chahiye|batao|bataiye)\b"
+CALL_HOURS = (r"(subah|savere|raat|rat|shaam|sham|dopahar)[^?]{0,25}\b(kyun|kyu|kyon)\b[^?]{0,15}(call|phone|fon)|\b(kyun|kyu|kyon)\b[^?]{0,15}(subah|savere|raat|shaam|sham)[^?]{0,15}(call|phone)"
+              r"|kis (time|samay|waqt|baje)[^?]{0,10}(call|phone)|(call|phone)[^?]{0,15}(kis|kitne) (time|samay|baje)|(raat|rat|subah|savere|shaam|sham|dopahar)\s*(ko|me|mein|mai)?\s*(call|phone|fon)\s*(mat|na |nahi)"
+              r"|(call|phone)[^?]{0,12}(raat|subah|savere)[^?]{0,10}(mat|nahi)")
+FAMILY_CALLS = (r"(ghar\s*wal\w*|parivar|family|papa|pita|maa|mummy|bhai|beti|beta|wife|patni|pati|padosi|office wal\w*|boss|rishtedar)\s*(ko|se)?[^?]{0,20}(call|phone|fon)"
+                r"|(mere|meri)\s*(ghar wal\w*|papa|bhai|wife|office|boss)[^?]{0,15}(call|phone)|\b(kyun|kyu|kyon)\b[^?]{0,20}(ghar wal\w*|papa|office|boss|rishtedar)")
+THREAT = r"dhamki|dhamka|threat|badtameez|bad ?tameez|gaali|\bgali\b|abuse|insult|bezzati|beizzat|pareshan\s*kar|harass|zabardasti|jabardasti|धमकी|बदतमीज़|बदतमीज"
+HOME_VISIT = (r"ghar\s*(par|pe|per)?\s*(aadmi|admi|banda|log|agent|recovery|vasooli|vasuli|bhej|aayeng\w*|aaoge|aaenge)|(aadmi|admi|recovery|vasooli|vasuli|log|agent)[^?]{0,15}(ghar|bhej|aayeng|aaoge)"
+              r"|ghar (aa|pahunch)|vasooli|vasuli")
+COMPLAINT = (r"(rbi|ombudsman|consumer court|police|thana|sachet|complaint|shikayat|shikaayat|grievance)[^?]{0,25}(karunga|karungi|karenge|karoonga|kar dunga|dalunga|likhunga|jaunga|jaungi)"
+             r"|(karunga|karungi|karenge|kar dunga)[^?]{0,20}(rbi|complaint|shikayat|police|ombudsman)|complaint (karni|karna|karo|darj)|shikayat (karni|karna|karo|darj)|\brbi (me|mein|ko)\b|ombudsman")
+EMI_DATE = (r"(emi|kist|kisht|installment)[^?]{0,15}(date|tarikh|tareekh|taarikh)[^?]{0,20}\b(kya|kab|konsi|kaun)\b|(har|every)\s*(mahine|month)[^?]{0,20}(date|tarikh|kab)"
+            r"|(date|tarikh|tareekh)\s*(kya|kab)\s*(hai|hoti|rehti)")
+BOUNCE_WHY = (r"(bounce|return|fail|reject|dishonou?r)\w*[^?]{0,20}\b(kyun|kyu|kyon|kaise|reason|wajah|vajah|karan)\b|\b(kyun|kyu|kyon|kaise)\b[^?]{0,20}(bounce|return|fail|reject)"
+              r"|(wajah|vajah|reason|karan)[^?]{0,15}(bounce|return|fail)")
+MANDATE = r"(mandate|nach|ecs|auto ?debit|autodebit)[^?]{0,25}(badal|change|naya|new|update|dusra|doosra|cancel)|bank account (badal|change|band ho)|account (badal|change) (gaya|gaye|liya|diya|kar)"
+DEBITED_MISSING = (r"(paise|paisa|amount|rakam)[^?]{0,20}(kat|cut|debit|nikal)\w*[^?]{0,30}(jama|credit|update|dikh|show|nahi)|(kat|cut)\s*(gay[ae]|gaya|chuk\w*|ho gay\w*)[^?]{0,40}(jama|dikh|update|show|nahi)"
+                   r"|(jama|update)\s*(nahi|nahin)\s*(dikh|ho)\w*[^?]{0,20}(kat|bank)|bank (se|me|mein)[^?]{0,20}(kat|cut|nikal)\w*")
+ACCOUNT_INFO = (r"(kitn[ie]|kitna|kaun ?si|kab tak)[^?]{0,15}(kist|kisht|emi|installment)[^?]{0,15}(baaki|bachi|bacha|rehti|reh gayi|dena|bharni|bhar chuka)"
+                r"|(kist|kisht|emi|installment)[^?]{0,15}(kitn[ie]|kitna|kab tak)[^?]{0,10}(baaki|bachi|rehti|dena|bharni)|total[^?]{0,20}(dena|bharna|baaki|amount)|(kul|poora|pura|sab)[^?]{0,10}(kitna|amount|baaki|dena)"
+                r"|statement|loan kab (khatam|puri|complete)|(balance|baaki)[^?]{0,10}(kitna|kya)|outstanding")
+RECEIPT_CHEQUE = r"receipt|rasid|raseed|rasis|चेक|cheque|check se|\bdd\b|demand draft"
+BRANCH_CONTACT = (r"branch[^?]{0,15}(kahan|kidhar|kaha|address|pata|kis)|(kahan|kidhar|kaha)[^?]{0,15}branch|nazdik\w*[^?]{0,10}branch|(officer|adhikari|manager|senior|supervisor)[^?]{0,25}(number|baat|contact|se baat)"
+                  r"|(number|contact)[^?]{0,30}(officer|manager|senior)")
+EXTENSION = (r"(kuch|thoda|thodi|kuchh)\s*(din|time|samay|waqt|mohlat)|mohlat|time (de|mil|badha|chahiye)|extension|\baadhi\b|\badhi\b|\bhalf\b|thodi thodi|kisto mein|part payment|partial"
+             r"|date (badal|change|aage|badhao|badhana)|(badal|change|aage)[^?]{0,10}(date|tarikh)|settlement|kam paise|samjhauta|one ?time settle|waive off")
+CREDIT_IMPACT = r"cibil|civil score|credit (score|report)|bureau|score (kharab|girega|girta)|report (hogi|karoge|karenge|jayegi)|defaulter|blacklist|black list"
+LEGAL = (r"legal|notice|\bcourt\b|case (kar|daal|file)|vakil|lawyer|advocate|\bfir\b|jail|arrest|gaadi\s*(utha|le jaa|jab|kheench|khinch)|vehicle\s*(utha|seize|le jaa)|utha\s*(loge|lenge|le jaa)|seize|repossess"
+         r"|nilaam|auction|(property|ghar|makaan|dukaan)[^?]{0,15}(utha|seize|nilaam|le loge|kurk)|kurk")
+FORECLOSE = (r"foreclos|pre ?close|preclos|loan band karna|(poora|pura) (loan )?(chuk|band|bhar)|loan (band|close|khatam) kar\w*|early (closure|payment)|jaldi (band|chuka)|band karna hai")
+RC_PAPERS = r"\brc\b|r\.c\.|original (papers|documents|kagaz|file)|asli (kagaz|papers)|(gaadi|vehicle|property|makaan)[^?]{0,10}(papers|kagaz|document|rc)|rc book|sale deed|title deed"
+EMERGENCY = r"emergency|medical|hospital|bimar|bimaar|accident|operation|\bdeath\b|mrityu|nidhan|antim sanskar"
+OTHER_LOAN = r"(dusra|doosra|naya|new|ek aur)\s*loan|top ?up|loan (chahiye|lena|mil sakta)"
+RECORDING = r"call record|recording|record ho"
+CHARGE_WHY = r"(charge|penalty|fee|jurmana|late fee)[^?]{0,25}\b(kis|kyun|kyu|kyon|kaise|kaisa)\b|\b(kis|kyun|kyu|kyon)\b[^?]{0,12}(liye|karan|wajah|vajah)[^?]{0,15}(charge|penalty|fee|jurmana)"
+
+
+def _bank(reply_id: str, fallback: str) -> str:
+    """The owner-approved bank reply with this id (knowledge/reply_bank.json), so the wording lives in one place."""
+    try:
+        import replybank
+        return replybank.entry(reply_id)["reply"]
+    except Exception:
+        return fallback
 WHEN_WORDS = {"today": "आज", "tomorrow": "कल", "day_after": "परसों", "this_week": "इसी हफ्ते", "next_week": "अगले हफ्ते", "this_month": "इसी महीने",
               "month_end": "महीने के आख़िर में", "next_month": "अगले महीने", "few_days": "कुछ दिनों में", "salary": "सैलरी आने के बाद",
               "monday": "सोमवार को", "tuesday": "मंगलवार को", "wednesday": "बुधवार को", "thursday": "गुरुवार को", "friday": "शुक्रवार को",
@@ -235,9 +302,11 @@ class CollectionCall:
 
     def _always(self, t: str, raw: str):
         """Things that matter at any point of the call."""
+        if _has(t, CALL_HOURS):
+            return self._go("callback", "call_hours", raw)
         if _has(t, STOP):
             return self._end("stop_noted", "stop_calling", raw)
-        if _has(t, BUSY):
+        if _has(t, BUSY) and not _has(t, EXTENSION):
             return self._go("callback", "ask_callback", raw)
         return None
 
@@ -295,6 +364,52 @@ class CollectionCall:
             return self._go("date", "pay_branch", raw)
         return None
 
+    def _topics(self, t, raw):
+        """A1-A5, B1-B15: what the customer asks about conduct, the account and the payment. None = not one of these."""
+        if _has(t, THREAT):
+            return self._end("harassment", "complaint", raw)                 # never a push for a payment date
+        if _has(t, COMPLAINT):
+            return self._end("complaint_escalation", "complaint", raw)
+        if _has(t, FUTURE) and _has(t, DATE) and not _has(t, CUT):
+            return None                                                       # "kal jama kar dunga" is a promise, whatever else was said
+        if _has(t, CHARGE_WHY):
+            return self._go("date", "penalty", raw)
+        if _has(t, FAMILY_CALLS):
+            return self._go("date", "family_calls", raw)
+        if _has(t, HOME_VISIT):
+            return self._go("date", "home_visit", raw)
+        if _has(t, LEGAL):
+            return self._go("date", "legal_unsure", raw)
+        if _has(t, EMI_DATE):
+            return self._go("date", "emi_due", raw)
+        if _has(t, DEBITED_MISSING) and not _has(t, DEBIT):          # "paise nahi kate" is the opposite: not debited
+            return self._end("debited_missing", "debit_issue", raw)
+        if _has(t, BOUNCE_WHY):
+            return self._go("debit_date", "bounce_why", raw)
+        if _has(t, MANDATE):
+            return self._go("date", "mandate_change", raw)
+        if _has(t, FORECLOSE):
+            return self._go("callback", "foreclosure", raw)
+        if _has(t, RC_PAPERS):
+            return self._go("date", "rc_papers", raw)
+        if _has(t, CREDIT_IMPACT):
+            return self._go("date", "credit_impact", raw)
+        if _has(t, EXTENSION):
+            return self._go("callback", "extension", raw)
+        if _has(t, EMERGENCY):
+            return self._go("callback", "emergency", raw)
+        if _has(t, ACCOUNT_INFO):
+            return self._go("date", "account_info", raw)
+        if _has(t, RECEIPT_CHEQUE):
+            return self._go("date", "receipt_cheque", raw)
+        if _has(t, BRANCH_CONTACT):
+            return self._go("date", "branch_contact", raw)
+        if _has(t, OTHER_LOAN):
+            return self._end("other_loan", "team_followup", raw)
+        if _has(t, RECORDING):
+            return self._go("date", "other_question", raw)
+        return None
+
     def keeps_confirmation(self, text: str) -> bool:
         """The customer said yes, Ria began the next line, and they carried on with `text`. True: they stay confirmed and `text` is
         answered on its own. False: both are judged together at the identity step again - for anything that may mean this is not
@@ -338,7 +453,7 @@ class CollectionCall:
             return hit
         if _has(t, DISPUTE):
             return self._end("dispute_noted", "dispute", raw)
-        answer = self._approved(t, raw)
+        answer = self._approved(t, raw) or self._topics(t, raw)
         if answer:
             return answer
         if _has(t, DEBIT):
@@ -368,6 +483,8 @@ class CollectionCall:
             return self._again("emi_repeat")                # "haan, main hi bol raha hoon" says who is speaking, not that it is paid
         if _has(t, YES_W):                                  # "haan" to "have you paid?"
             return self._go("paid_detail", "ask_paid_detail", raw)
+        if len(t.split()) >= 3 and _has(t, _QUESTION_WORDS):
+            return self._go("date", "other_question", raw)   # a question she has no answer for: the team will tell, and she asks for the date
         return self._again("ask_paid_again")
 
     def _paid_detail(self, t, raw):
@@ -380,7 +497,7 @@ class CollectionCall:
             return hit
         if _has(t, DISPUTE):
             return self._end("dispute_noted", "dispute", raw)
-        answer = self._approved(t, raw)
+        answer = self._approved(t, raw) or self._topics(t, raw)
         if answer:
             return answer
         if _has(t, PAID) and not _has(t, NO_W) and not _has(t, FUTURE):
@@ -392,6 +509,8 @@ class CollectionCall:
         question = self._question(t, raw)
         if question:
             return question
+        if len(t.split()) >= 3 and _has(t, _QUESTION_WORDS) and not _has(t, FUTURE) and not _has(t, _NO_DATE_YET):      # "tarikh abhi nahi bata sakta" is not a question
+            return self.say["other_question"]
         self.unclear += 1
         if self.unclear >= 2:
             return self._end(no_date_key, no_date_outcome, raw)

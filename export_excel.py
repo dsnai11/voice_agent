@@ -60,8 +60,9 @@ def _day(text: str):
         raise ValueError("Dates must look like 2026-12-31")
 
 
-def build(path: str, start: str = "", end: str = "", with_phone: bool = False) -> tuple:
-    """(the .xlsx file as bytes, number of customers). start / end = "YYYY-MM-DD" (both included); with_phone = only calls where a mobile number was given."""
+def build(path: str, start: str = "", end: str = "", with_phone: bool = False, latest: bool = False) -> tuple:
+    """(the .xlsx file as bytes, number of calls). start / end = "YYYY-MM-DD" (both included); with_phone = only calls where a mobile number was given;
+    latest = only the most recent call (a call that was never submitted counts too, as long as the call took place)."""
     first, last = _day(start), _day(end)
     chosen = []
     for rec in _rows(path):
@@ -76,6 +77,8 @@ def build(path: str, start: str = "", end: str = "", with_phone: bool = False) -
             continue
         chosen.append(rec)
     chosen.sort(key=lambda r: str(r.get("started_at") or ""), reverse=True)
+    if latest:
+        chosen = chosen[:1]
 
     book = openpyxl.Workbook()
     sheet = book.active
@@ -114,7 +117,7 @@ def build(path: str, start: str = "", end: str = "", with_phone: bool = False) -
     sheet.auto_filter.ref = sheet.dimensions
     note = book.create_sheet("About this file")
     note.append(["Made by Ria on " + datetime.now().strftime("%d %b %Y, %H:%M") + " from the saved calls."])
-    note.append([f"{len(chosen)} calls" + (f" from {start}" if start else "") + (f" to {end}" if end else "") + (", only those with a mobile number" if with_phone else "") + "."])
+    note.append(["The latest call only." if latest else f"{len(chosen)} calls" + (f" from {start}" if start else "") + (f" to {end}" if end else "") + (", only those with a mobile number" if with_phone else "") + "."])
     note.append(["Details come from what the caller said and may be wrong; 'Needs checking' marks what Ria was unsure about. Calls made to test Ria are included."])
     note.append(["Customer data: keep this file private. The call recordings and their text are not included."])
     note.column_dimensions["A"].width = 120

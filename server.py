@@ -400,7 +400,7 @@ def api_export_customers(request: Request, start: str = "", end: str = "", with_
     if not _this_pc_only(request):
         return _not_here()
     try:
-        data, count = export_excel.build(db.EXCEL_PATH, start, end, bool(with_phone))
+        data, count = export_excel.build(db.EXCEL_PATH, start, end, bool(with_phone), latest=not (start or end))      # no dates: the latest call only
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     except Exception:

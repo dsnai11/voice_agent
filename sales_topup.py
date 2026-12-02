@@ -17,7 +17,8 @@ CUSTOMERS_FILE = os.path.join(collection.HERE, "demo_crm", "sales_customers.json
 collection.OUTCOMES.update({"topup_interest": "Interested in a top-up (team to call)", "not_interested": "Not interested"})
 
 NOT_WANT = (r"(zaroorat|zarurat|jarurat|jaroorat|chahiye|chaahiye|chaahie|lena)\s*(hi )?(nahi|nahin)|(nahi|nahin|no)\s*(chahiye|chaahiye|chaahie|lena|karna|karvana|karwana)"
-            r"|interested nahi|not interested|नहीं चाहिए|ज़रूरत नहीं|जरूरत नहीं|नहीं लेना")
+            r"|interested nahi|not interested|नहीं चाहिए|ज़रूरत नहीं|जरूरत नहीं|नहीं लेना"
+            r"|rehne (do|dijiye|dijie)|chh?od (do|dijiye|dijie)|chh?odiye|no thanks?|no thank you|nahi dena|dilchaspi nahi|रहने दो|छोड़ दो")
 BUSY = r"busy|vyast|abhi baat nahi|baad m(e|ei)n? (call|phone|baat)|meeting|driving|gaadi chala rah|व्यस्त|बाद में"
 MACHINE = r"robot|machine|recording|insaan|asli (aurat|ladki|aadmi)|real (person|human)|computer (ho|hai kya|bol)|रोबोट|मशीन|इंसान"
 WHO = r"(aap|tum)\s*kaun|kaun (bol|baat)|kis company|kahan se bol|आप कौन|कौन बोल|कहाँ से"
@@ -90,7 +91,7 @@ class TopUpCall(collection.CollectionCall):
             return self._end("no_thanks", "not_interested", raw)
         if _has(t, MACHINE):
             return self._again(f"robot_{question}")
-        if _has(t, WHO):
+        if _has(t, WHO) or _has(t, collection.ABOUT):             # "aap kaun" and "kis liye call kiya": she says who she is and asks again
             return self._again(f"who_{question}")
         if _has(t, ASKS):
             self.notes.append(raw)                                # the team sees what was asked

@@ -521,7 +521,7 @@
         </div>
         <label class="expcheck"><input type="checkbox" id="expPhone"> Only customers who gave a mobile number</label>
         <a id="exportLink" class="expbtn" href="/api/export/customers.xlsx" download>Download Excel</a>
-        <div class="note" id="expNote">Leave the dates empty for all saved calls. Opens only on this computer.</div>
+        <div class="note" id="expNote">No dates: the latest call is downloaded (even if the form was not submitted). Choose dates to download every call in that range. Opens only on this computer.</div>
       </div>
     </div>
     <div id="done">
@@ -1134,7 +1134,7 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-        if (note) note.textContent = "Saved " + a.download + " (" + (r.headers.get("x-customers") || "?") + " customers). Check your Downloads folder.";
+        if (note) note.textContent = "Saved " + a.download + " (" + (r.headers.get("x-customers") || "?") + (r.headers.get("x-customers") === "1" ? " call" : " calls") + "). Check your Downloads folder.";
       } catch (e) {
         if (note) note.textContent = "Could not download. " + (e && e.message && e.message !== "Failed to fetch" ? e.message : "Try http://localhost:8000 on this computer.");
       }

@@ -167,6 +167,8 @@ check("export never carries the call text", not any("PRIVATE" in str(v) for v in
 check("export never contains a formula", not any(c.data_type == "f" for w in sheet_out for row in w.iter_rows() for c in row))
 check("export can be limited to customers with a mobile number", export_excel.build(path, with_phone=True)[1] == 1)
 server_text = open("server.py", encoding="utf-8").read()
+check("export: latest call only when asked", export_excel.build(path, latest=True)[1] == 1)
+check("export: route sends the latest call when no dates are chosen", "latest=not (start or end)" in server_text)
 check("export route is limited to this computer", "_this_pc_only(request)" in server_text.split("def api_export_customers", 1)[-1][:500])
 
 # 7. who may open the customer-data pages: this computer only (by localhost or by its own network address), never another computer
@@ -177,6 +179,34 @@ for label, args, want in (("localhost", ("127.0.0.1", "localhost", None), True),
                           ("another computer", ("192.0.2.77", "192.0.2.10", None), False), ("another computer saying localhost", ("192.0.2.77", "localhost", None), False),
                           ("unknown host name", ("127.0.0.1", "evil.example", None), False), ("page from another website", ("127.0.0.1", "localhost", "evil.example"), False)):
     check(f"customer-data pages, {label}: {'allowed' if want else 'refused'}", localonly.is_this_pc(*args, own=OWN) == want)
+
+# 8. collection calls: the owner-approved answers and whole calls (made-up customer from demo_crm)
+import collection  # noqa: E402
+
+
+def ria_call(*lines):
+    c = collection.CollectionCall(collection.customer("ram"))
+    out = ""
+    for x in lines:
+        if c.finished:
+            break
+        out = c.reply(x)
+    return c, out
+
+
+for text, key, ends in (("Raat ko call mat karna", "call_hours", False), ("Dhamki mat do", "harassment", True), ("Main RBI mein complaint karunga", "complaint_escalation", True),
+                        ("EMI ki date kya hai har mahine?", "emi_due", False), ("Meri CIBIL kharab ho jayegi kya?", "credit_impact", False), ("Legal notice bhejoge kya?", "legal_unsure", False),
+                        ("Kuch din ka time mil sakta hai?", "extension", False), ("Foreclosure charge lagega kya?", "foreclosure", False), ("Ye charge kis liye laga hai?", "penalty", False)):
+    c, out = ria_call("Haan", text)
+    check(f"collection answer: {text}", out == c.say[key] and c.finished == ends, out[:50])
+c, out = ria_call("Haan", "Raat ko call mat karna", "Subah das baje")
+check("a calling-time request is a callback, not 'never call'", c.outcome == "callback", c.outcome)
+c, out = ria_call("Haan", "Mujhe call mat karo")
+check("a real 'do not call' still stops", c.outcome == "stop_calling", c.outcome)
+for turns, want in ((["Haan", "Nahi", "Kal tak kar dunga"], "promise_to_pay"), (["Haan", "Pehle hi de chuka hoon", "Kal PhonePe se"], "paid_claimed"),
+                    (["Haan", "Business band hai", "Pata nahi"], "hardship"), (["Haan", "Bank se paise nahi kate", "Parso tak balance rakh dunga"], "debit_issue")):
+    c, out = ria_call(*turns)
+    check(f"whole call ends as {want}", c.outcome == want, c.outcome)
 
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
