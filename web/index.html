@@ -1116,6 +1116,30 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
     }
     for (const id of ["expFrom", "expTo", "expPhone"]) document.getElementById(id).addEventListener("change", update);
     update();
+    // The file is fetched inside the page and saved from there: a browser refuses a direct download from an address whose certificate it does not trust
+    // ("Couldn't download - Network issue"), but it accepts a file the page has already received.
+    const note = document.getElementById("expNote"), idle = note ? note.textContent : "";
+    link.addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (note) note.textContent = "Preparing the Excel file...";
+      try {
+        const r = await fetch(link.getAttribute("href"), { cache: "no-store" });
+        if (!r.ok) throw new Error(r.status === 400 ? "Check the dates." : r.status === 403 ? "Open this page on the computer where Ria runs." : "The saved calls could not be read. Close the Excel file if it is open, then try again.");
+        const blob = await r.blob();
+        const match = /filename="?([^";]+)"?/i.exec(r.headers.get("content-disposition") || "");
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = match ? match[1] : "ria_customers.xlsx";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        if (note) note.textContent = "Saved " + a.download + " (" + (r.headers.get("x-customers") || "?") + " customers). Check your Downloads folder.";
+      } catch (e) {
+        if (note) note.textContent = "Could not download. " + (e && e.message && e.message !== "Failed to fetch" ? e.message : "Try http://localhost:8000 on this computer.");
+      }
+      setTimeout(() => { if (note) note.textContent = idle; }, 15000);
+    });
   })();
 </script>
 </body>
