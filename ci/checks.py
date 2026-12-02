@@ -127,5 +127,24 @@ server = open("server.py", encoding="utf-8").read()
 for route in ("def clips_page", "def api_clips", "def api_clip_audio", "def api_clip_save"):
     check(f"{route} is limited to this computer", "_this_pc_only(request)" in server.split(route, 1)[-1][:400])
 
+# 5. replaying saved calls to prepare the voice: made-up calls, a throwaway data file, the real one never touched
+import openpyxl, tempfile  # noqa: E402
+tmp = tempfile.mkdtemp()
+book = openpyxl.Workbook()
+sheet = book.active
+sheet.title = "enquiries"
+sheet.append(["started_at", "duration_s", "transcript"])
+sheet.append(["2026-01-01 10:00:00", 60, "\n".join(["Agent: कौन सा लोन चाहिए?", "Caller: Mera naam Asha Kumar hai.", "Agent: धन्यवाद।", "Caller: Personal loan chahiye.",
+                                                  "Caller: Paanch lakh.", "Caller: Complaint kahan karun?"])])
+sheet.append(["2026-01-01 11:00:00", 60, "\n".join(["Caller: Mera naam Ravi Verma hai.", "Caller: Business loan.", "Caller: Kal subah call kar lena"])])
+source = os.path.join(tmp, "calls.xlsx")
+book.save(source)
+before = open(source, "rb").read()
+result = subprocess.run([sys.executable, "replay_pieces.py", source, os.path.join(tmp, "pieces.json")], capture_output=True, timeout=300)
+check("replay of made-up calls ran", result.returncode == 0, result.stderr[-300:])
+found = json.load(open(os.path.join(tmp, "pieces.json"), encoding="utf-8")) if result.returncode == 0 else {"calls": 0, "pieces": []}
+check("both made-up calls replayed and spoken pieces found", found["calls"] == 2 and len(found["pieces"]) >= 4, found["calls"])
+check("the saved calls file is untouched", open(source, "rb").read() == before)
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

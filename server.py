@@ -177,6 +177,27 @@ def _prewarm_branches(todo: list):
     print("branch answers ready", flush=True)
 
 
+def _replay_pieces() -> list:
+    """The spoken pieces Ria would say if the saved calls happened again (replay_pieces.py, in a separate process with a throwaway data file),
+    so the pieces real calls need are made in advance instead of while a caller waits. [] on any problem; VOICE_REPLAY=0 turns it off."""
+    if _setting("VOICE_REPLAY", "1") != "1" or not os.path.exists(db.EXCEL_PATH):
+        return []
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calls", "replay_pieces.json")
+    try:
+        import subprocess
+        import sys
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "replay_pieces.py"), db.EXCEL_PATH, out],
+                       capture_output=True, timeout=900, check=True)
+        with open(out, encoding="utf-8") as f:
+            pieces = json.load(f)["pieces"]
+        print(f"voice cache: replayed the saved calls, {len(pieces)} spoken pieces to check", flush=True)
+        return [p for p in pieces if isinstance(p, str)]
+    except Exception as e:                                       # never stop the other preparation
+        print(f"voice cache: replay of saved calls skipped ({type(e).__name__})", flush=True)
+        return []
+
+
 def _prewarm_voice():
     """Generate Ria's common sentences once, in the background, so they play with no wait during calls (new ones are cached as they are spoken)."""
     try:
@@ -189,7 +210,7 @@ def _prewarm_voice():
         import json as _j0
         with open(replybank.BANK_PATH, encoding="utf-8") as _f0:               # the reply bank answers first: they are spoken as the pieces voice.split_sentences makes
             bank_pieces = [pc for e in _j0.load(_f0)["entries"] for pc in voice.split_sentences(e["reply"])]
-        wanted = list(dict.fromkeys(voice.split_sentences(brain.SLOW_ANSWER) + [pc for t in collection.all_lines() + sales_topup.all_lines() for pc in voice.split_sentences(t)] + _form_pieces() + _form_combos() + _refusal_replies() + bank_pieces + [x for t in flow.static_sentences() + IDLE_LINES for x in voice.split_sentences(t)]))     # questions every call asks come first
+        wanted = list(dict.fromkeys(voice.split_sentences(brain.SLOW_ANSWER) + [pc for t in collection.all_lines() + sales_topup.all_lines() for pc in voice.split_sentences(t)] + _form_pieces() + _form_combos() + _refusal_replies() + bank_pieces + [x for t in flow.static_sentences() + IDLE_LINES for x in voice.split_sentences(t)] + _replay_pieces()))     # questions every call asks come first; what the saved calls needed last
         todo = [] if voice.ENGINE == "elevenlabs" else [x for x in wanted if not os.path.exists(voice.cache_path(voice.speakable(x), voice.LIVE_FORMAT))
                                                        and voice.approved_audio(x) is None]
         print(f"voice cache: {len(todo)} common sentences to prepare in the background", flush=True)
