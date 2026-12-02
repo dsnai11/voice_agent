@@ -1600,7 +1600,7 @@ class Flow:
                 return " ".join(approved)
             if offtopic_like(text) or self._off_hit or (looks_like_question(text) and not domain_like(text) and not self._unsure_ok(text)):
                 return OFF_LINE
-            answer = self._free(text) if (domain_like(text) or "?" in text) else None
+            answer = self._free(text) if (domain_like(text) or "?" in text or self._unsure_ok(text)) else None
             if answer:
                 return answer
             self.unclear_after_done += 1
@@ -1911,7 +1911,9 @@ class Flow:
 
     def _unsure_ok(self, text: str) -> bool:
         """True when a question sounds like finance even without a keyword (then the honest 'team will confirm' answer is better than the off-topic line)."""
-        return bool(re.search(r"\b(paisa|paise|rupay|rupaye|byaaj|bank|loan|lon|emi|kist|account|khata|fund|money|tax|insurance|scheme|rate|charge|fees?)\b", text.lower()))
+        return bool(re.search(r"\b(paisa|paise|rupay|rupaye|byaaj|bank|loan|lon|emi|kist|account|khata|fund|money|tax|insurance|scheme|rate|charge|fees?"
+                              r"|kisht|kishta|installments?|jama|bharna|bharni|baaki|bakaya|due|balance|penalty|panalty|top\s?-?up|tenure|badh\w*|ghat\w*|wheeler|gaadi|gadi|car|bike|tractor|truck"
+                              r"|plot|zameen|makaan|dukaan|cibil|score|payment|approval|approve|disburs\w*|documents?|processing|foreclos\w*|closure|noc|sood|byaj|karza?|udhaar)\b", text.lower()))
 
     def _free(self, text: str):
         """_free_raw, plus a local note of every question she could not answer, for the team to review (calls/unanswered.jsonl; nothing leaves this PC)."""

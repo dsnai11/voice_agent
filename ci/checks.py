@@ -99,6 +99,14 @@ check("goodbye in the middle of the form ends the call", call.finished, r)
 for line in ("Meri EMI ke baare mein baat karni hai.", "Loan ke baare mein interest rate kitna hai poochna hai."):
     check(f"not plain loan talk: {line}", not ask.wants_loan_talk(line))
 
+OPEN = [NAME, "Mujhe loan nahi chahiye, mujhe kuch aur baat karni hai."]
+for line in ("Kitna badh sakta hai, badhaana chahe to?", "Penalty kitni lagegi?", "Do wheeler par milega kya?"):
+    call, r = talk(*OPEN, line)
+    check(f"loan question is not called 'outside my work': {line}", "सिर्फ़ लक्ष्मी इंडिया फाइनेंस" not in r, r)
+for line in ("Aaj mausam kaisa hai?", "Cricket match kaun jeeta?"):
+    call, r = talk(*OPEN, line)
+    check(f"real off-topic is still declined: {line}", "सिर्फ़ लक्ष्मी इंडिया फाइनेंस" in r, r)
+
 # 4. the hard-clip list: only plain clip numbers can be asked for, and saving needs a real clip
 import hardclips  # noqa: E402
 
