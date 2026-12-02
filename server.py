@@ -100,6 +100,7 @@ import collection  # noqa: E402
 import sales_topup  # noqa: E402
 import hardclips  # noqa: E402
 import export_excel  # noqa: E402
+import localonly  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -347,10 +348,8 @@ def crm_page():
 
 # --- the hard-clip list: it plays callers' recordings, so it opens ONLY on this PC, never over the local network (which has no password)
 def _this_pc_only(request: Request) -> bool:
-    here = ("127.0.0.1", "::1", "localhost")
     origin = request.headers.get("origin")
-    return bool(request.client and request.client.host in ("127.0.0.1", "::1") and request.url.hostname in here
-                and (not origin or urlparse(origin).hostname in here))
+    return bool(request.client and localonly.is_this_pc(request.client.host, request.url.hostname or "", urlparse(origin).hostname if origin else None))
 
 
 def _not_here():
@@ -387,6 +386,12 @@ async def api_clip_save(request: Request, stamp: str):
     except (ValueError, AttributeError, TypeError):
         ok = False
     return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
+
+
+@app.get("/api/export/available")
+def api_export_available(request: Request):
+    """200 only on Ria's own computer: the page shows the Excel box when this answers yes."""
+    return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"}) if _this_pc_only(request) else _not_here()
 
 
 @app.get("/api/export/customers.xlsx")

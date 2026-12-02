@@ -169,5 +169,14 @@ check("export can be limited to customers with a mobile number", export_excel.bu
 server_text = open("server.py", encoding="utf-8").read()
 check("export route is limited to this computer", "_this_pc_only(request)" in server_text.split("def api_export_customers", 1)[-1][:500])
 
+# 7. who may open the customer-data pages: this computer only (by localhost or by its own network address), never another computer
+import localonly  # noqa: E402
+
+OWN = {"192.0.2.10"}                                   # a made-up address for "this computer"
+for label, args, want in (("localhost", ("127.0.0.1", "localhost", None), True), ("own network address", ("192.0.2.10", "192.0.2.10", None), True),
+                          ("another computer", ("192.0.2.77", "192.0.2.10", None), False), ("another computer saying localhost", ("192.0.2.77", "localhost", None), False),
+                          ("unknown host name", ("127.0.0.1", "evil.example", None), False), ("page from another website", ("127.0.0.1", "localhost", "evil.example"), False)):
+    check(f"customer-data pages, {label}: {'allowed' if want else 'refused'}", localonly.is_this_pc(*args, own=OWN) == want)
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

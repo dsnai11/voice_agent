@@ -1103,10 +1103,9 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
 <script>
   // Customer details in Excel: shown only when this page is open on Ria's own computer (the server refuses it anywhere else)
   (function () {
-    if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname)) return;
     const box = document.getElementById("exportBox"), link = document.getElementById("exportLink");
     if (!box || !link) return;
-    box.hidden = false;
+    fetch("/api/export/available", { cache: "no-store" }).then((r) => { if (r.ok) box.hidden = false; }).catch(() => {});
     function update() {
       const q = new URLSearchParams();
       const from = document.getElementById("expFrom").value, to = document.getElementById("expTo").value;
