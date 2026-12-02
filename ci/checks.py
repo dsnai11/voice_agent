@@ -107,6 +107,15 @@ for line in ("Aaj mausam kaisa hai?", "Cricket match kaun jeeta?"):
     call, r = talk(*OPEN, line)
     check(f"real off-topic is still declined: {line}", "सिर्फ़ लक्ष्मी इंडिया फाइनेंस" in r, r)
 
+for line, want in (("Complaint kahan karun?", "शिकायत"), ("EMI ka payment kahan karun", "यूपीआई"), ("Late charge laga diya", "कलेक्शंस"), ("Loan band karna hai kitna dena hoga", "कॉलबैक")):
+    t0 = __import__("time").time()
+    call, r = talk(NAME, "Personal loan", line)
+    check(f"answered at once from the approved bank, not by waiting for a model: {line}", want in r and __import__("time").time() - t0 < 5, r)
+call, r = talk(NAME, "Personal loan", "Personal loan kitne mahine ka hota hai?")
+check("loan tenure is answered", "बारह से छत्तीस" in r, r)
+call, r = talk(NAME, "Personal loan", "Abhi paise nahi hain", "Parson shaam ko")
+check("a bare time after 'what time should I call' is taken", call.flow.v.get("callback_time") and "समझ नहीं" not in r, (call.flow.v, r))
+
 # 4. the hard-clip list: only plain clip numbers can be asked for, and saving needs a real clip
 import hardclips  # noqa: E402
 

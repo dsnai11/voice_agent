@@ -112,6 +112,9 @@ END_DONE = r"dhanyavaad|dhanyawad|dhanyabad|shukriya|thank\s*you|thanks|bas\s*it
 # bank topics that belong to existing customers, complaints or collections: the full assistant handles them
 LEGACY_IDS = {"status_check", "payment_how", "closure_papers", "app_issue", "complaint", "harassment", "dispute_loan",
               "late_fee", "overdue_collections", "hardship", "abusive"}
+# These topics used to go to the language model, which takes about 16 seconds on this PC and then gives only a generic line (measured 2026-12-02):
+# she now gives the approved bank answer at once. LEGACY_VIA_MODEL=1 brings the old route back (needs a fast model).
+LEGACY_VIA_MODEL = __import__("os").environ.get("LEGACY_VIA_MODEL", "0") == "1"
 SKIP_IDS = {"how_apply", "wrong_number", "new_job", "not_heard", "not_understood", "off_topic"}      # these misfire on plain answers
 
 NUM = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5, "chhe": 6, "chhah": 6, "cheh": 6, "chhe": 6, "saat": 7,
@@ -663,6 +666,8 @@ class Flow:
         self.not_shared = []               # what the customer would not or could not say (noted for the team)
         self.branch_memory = {}            # which place she asked for / which branch she last described
         self.later = False                 # the customer is busy: take a time for a callback, then end
+        self.cb_asked = False              # her last answer ended with "what day and time should I call?": a bare "kal dopahar" is then the answer
+        self._cb_wanted = False
         self.open_talk = False             # no loan wanted, but something else to talk about: she answers and asks no form questions
         self.cibil_asked = False             # she has just asked for the CIBIL score
         self.paused = False                   # she answered a question and is waiting: the next form question has not been asked yet
@@ -759,6 +764,11 @@ class Flow:
         low = text.lower()
         captured, ack = [], None
 
+        self._cb_wanted, self.cb_asked = self.cb_asked, False
+        if self._cb_wanted and not self.done and speak_time(text) in ("", "अभी") and not parse_amount(text) and len(low.split()) <= 8 \
+                and re.match(r"\W*(?:ji\s+)?(?:nahi|nahin|nai|nhi|no|rehne\s+do|abhi\s+nahi)\b", low) and not asks_something(text):
+            self._cb_wanted = False                       # "no, not now": she carries on with the loan questions
+            return self._carry_on(ask.RESUME_LINE)
         if self.leaving:                                  # the call-back time is noted and she asked for other questions
             self.leaving = False
             if ask.nothing_more(text) or ask.says_finished(text):
@@ -1537,7 +1547,7 @@ class Flow:
                 self.phone_buf = buf                                      # keep what was said: the caller may be mid-number
                 return f"अभी तक {len(buf)} अंक मिले हैं, बाकी के अंक भी बता दीजिए।"
         when_said = speak_time(text)
-        if asked not in ("callback_time", "phone", "phone_confirm") and when_said and re.search(r"call|phone|baat|karwa\s*(?:lena|dena|dijiye)|karva\s*(?:lena|dena)|kara\s*(?:lena|dena)", low) and ("callback_time" not in self.v or self.done) and (not looks_like_question(text) or asked == "consent" and "?" not in text and yes_no(text) != "no"):
+        if asked not in ("callback_time", "phone", "phone_confirm") and when_said and (re.search(r"call|phone|baat|karwa\s*(?:lena|dena|dijiye)|karva\s*(?:lena|dena)|kara\s*(?:lena|dena)", low) or self._cb_wanted) and ("callback_time" not in self.v or self.done) and (not looks_like_question(text) or asked == "consent" and "?" not in text and yes_no(text) != "no"):
             core["preferred_callback_time"] = " ".join(text.split())[:80]
             core["consent_to_contact"] = "yes"
             captured += ["callback_time", "consent"]
@@ -1589,7 +1599,14 @@ class Flow:
 
         # --- the legacy assistant answers existing-customer / complaint / collections topics
         if any(i in LEGACY_IDS for i in ids) and not captured:
-            return None
+            if LEGACY_VIA_MODEL:
+                return None
+            m = next(m for m in bank if m["id"] in LEGACY_IDS)
+            self.paused = True                                               # they are asking: no form question on top of the answer
+            # nothing can be looked up here, so the application-status question gets the honest "team will confirm"; every other topic its approved answer
+            reply = UNSURE if m["id"] == "status_check" else self._alt(m)
+            self.cb_asked = reply.rstrip().endswith("?") and "टाइम" in reply
+            return reply
 
         # --- everything is collected: the caller can talk about anything else
         if self.done and not captured:
