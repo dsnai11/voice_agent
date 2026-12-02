@@ -178,6 +178,15 @@
   #submitBtn:hover:not(:disabled) { transform: translateY(-2px); } #submitBtn:not(:disabled) { animation: readyPulse 2.4s ease-in-out infinite; }
   @keyframes readyPulse { 0%,100% { box-shadow: 0 14px 28px -14px var(--brand), 0 0 0 0 transparent; } 50% { box-shadow: 0 14px 28px -14px var(--brand), 0 0 0 7px color-mix(in srgb, var(--brand) 22%, transparent); } }
   .note { color: var(--muted); font-size: .78rem; margin-top: 12px; text-align: center; }
+  .exportbox { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .exportbox h3 { margin: 0 0 10px; font-size: .95rem; }
+  .exprow { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+  .exprow label { flex: 1 1 140px; font-size: .8rem; color: var(--muted); }
+  .expcheck { display: flex; align-items: center; gap: 8px; font-size: .85rem; margin: 6px 0 12px; }
+  .expcheck input { width: auto; }
+  .expbtn { display: block; text-align: center; text-decoration: none; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--line); color: var(--ink); font-weight: 600; }
+  .expbtn:hover { border-color: var(--brand); }
+  .expbtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
   /* ---------- account cards ---------- */
   #cardsWrap { margin-bottom: 22px; }
@@ -504,6 +513,16 @@
       <div id="savedNote"></div>
       <button id="submitBtn" disabled>Submit enquiry</button>
       <div class="note">Ria fills this form from the call. Please check every field before submitting.</div>
+      <div id="exportBox" class="exportbox" hidden>
+        <h3>Customer details in Excel</h3>
+        <div class="exprow">
+          <label>From <input type="date" id="expFrom"></label>
+          <label>To <input type="date" id="expTo"></label>
+        </div>
+        <label class="expcheck"><input type="checkbox" id="expPhone"> Only customers who gave a mobile number</label>
+        <a id="exportLink" class="expbtn" href="/api/export/customers.xlsx" download>Download Excel</a>
+        <div class="note" id="expNote">Leave the dates empty for all saved calls. Opens only on this computer.</div>
+      </div>
     </div>
     <div id="done">
       <svg class="tick" viewBox="0 0 72 72"><circle cx="36" cy="36" r="30"/><path d="M23 37l9 9 18-20"/></svg>
@@ -1080,6 +1099,25 @@ fetch("/api/health").then((r) => r.json()).then((h) => {
     state = now;
   }).observe(document.body, { attributes: true, attributeFilter: ["data-state"] });
 })();
+</script>
+<script>
+  // Customer details in Excel: shown only when this page is open on Ria's own computer (the server refuses it anywhere else)
+  (function () {
+    if (!["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname)) return;
+    const box = document.getElementById("exportBox"), link = document.getElementById("exportLink");
+    if (!box || !link) return;
+    box.hidden = false;
+    function update() {
+      const q = new URLSearchParams();
+      const from = document.getElementById("expFrom").value, to = document.getElementById("expTo").value;
+      if (from) q.set("start", from);
+      if (to) q.set("end", to);
+      if (document.getElementById("expPhone").checked) q.set("with_phone", "1");
+      link.href = "/api/export/customers.xlsx" + (q.toString() ? "?" + q.toString() : "");
+    }
+    for (const id of ["expFrom", "expTo", "expPhone"]) document.getElementById(id).addEventListener("change", update);
+    update();
+  })();
 </script>
 </body>
 </html>

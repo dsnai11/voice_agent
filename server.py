@@ -99,6 +99,7 @@ import replybank  # noqa: E402
 import collection  # noqa: E402
 import sales_topup  # noqa: E402
 import hardclips  # noqa: E402
+import export_excel  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -386,6 +387,22 @@ async def api_clip_save(request: Request, stamp: str):
     except (ValueError, AttributeError, TypeError):
         ok = False
     return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
+
+
+@app.get("/api/export/customers.xlsx")
+def api_export_customers(request: Request, start: str = "", end: str = "", with_phone: int = 0):
+    """Customer details as Excel. Customer data, so only on this PC (never over the network link, which has no password)."""
+    if not _this_pc_only(request):
+        return _not_here()
+    try:
+        data, count = export_excel.build(db.EXCEL_PATH, start, end, bool(with_phone))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    except Exception:
+        return JSONResponse({"error": "The saved calls could not be read. Close the Excel file if it is open, then try again."}, status_code=500)
+    name = f"ria_customers_{datetime.now().strftime('%Y-%m-%d_%H%M')}.xlsx"
+    return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store", "X-Customers": str(count)})
 
 
 @app.get("/api/demo-crm")

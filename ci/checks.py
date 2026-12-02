@@ -146,5 +146,28 @@ found = json.load(open(os.path.join(tmp, "pieces.json"), encoding="utf-8")) if r
 check("both made-up calls replayed and spoken pieces found", found["calls"] == 2 and len(found["pieces"]) >= 4, found["calls"])
 check("the saved calls file is untouched", open(source, "rb").read() == before)
 
+# 6. the Excel export of customer details: made-up calls only
+import io as _io, export_excel  # noqa: E402
+book = openpyxl.Workbook()
+sheet = book.active
+sheet.title = "enquiries"
+sheet.append(["call_id", "status", "started_at", "duration_s", "full_name", "phone", "details_json", "transcript"])
+sheet.append(["c1", "submitted", "2026-01-02 10:00:00", 60, "Asha Kumar", "5551234", json.dumps({"loan_type": "personal", "loan_amount": 500000}), "Caller: PRIVATE WORDS"])
+sheet.append(["c2", "partial", "2026-01-03 10:00:00", 30, "x", "", "{}", "Caller: MORE PRIVATE WORDS"])
+sheet.cell(row=3, column=5).data_type = "s"
+sheet.cell(row=3, column=5).value = "=1+1"
+sheet.cell(row=3, column=5).data_type = "s"
+path = os.path.join(tmp, "export_source.xlsx")
+book.save(path)
+data, count = export_excel.build(path)
+sheet_out = openpyxl.load_workbook(_io.BytesIO(data))
+cells = [c.value for w in sheet_out for row in w.iter_rows() for c in row]
+check("export has both made-up customers", count == 2, count)
+check("export never carries the call text", not any("PRIVATE" in str(v) for v in cells))
+check("export never contains a formula", not any(c.data_type == "f" for w in sheet_out for row in w.iter_rows() for c in row))
+check("export can be limited to customers with a mobile number", export_excel.build(path, with_phone=True)[1] == 1)
+server_text = open("server.py", encoding="utf-8").read()
+check("export route is limited to this computer", "_this_pc_only(request)" in server_text.split("def api_export_customers", 1)[-1][:500])
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
