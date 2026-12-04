@@ -208,5 +208,94 @@ for turns, want in ((["Haan", "Nahi", "Kal tak kar dunga"], "promise_to_pay"), (
     c, out = ria_call(*turns)
     check(f"whole call ends as {want}", c.outcome == want, c.outcome)
 
+# 9. the single-writer save queue: saves arriving together all go in, one at a time; a save made while the file is locked waits its turn
+import threading, time as _time, db, store  # noqa: E402
+
+db.EXCEL_PATH = os.path.join(tempfile.mkdtemp(), "queue.xlsx")
+book = openpyxl.Workbook()
+book.active.title = "enquiries"
+book.save(db.EXCEL_PATH)
+db.WAIT_S = 120
+workers = [threading.Thread(target=db.save_enquiry, args=({"call_id": f"q{i}", "status": "partial"}, ["call_id", "status"])) for i in range(8)]
+for w in workers:
+    w.start()
+for w in workers:
+    w.join()
+saved = [r[0] for r in openpyxl.load_workbook(db.EXCEL_PATH)["enquiries"].iter_rows(values_only=True)][1:]
+check("8 saves at once: all in the store, none lost", sorted(saved) == [f"q{i}" for i in range(8)], saved)
+check("8 saves at once: the cache folder is empty afterwards", store.pending(db._cache_dir()) == 0)
+real = db._save_book
+locked = [True]
+
+
+def maybe_locked(wb):
+    if locked[0]:
+        raise PermissionError("open")
+    real(wb)
+
+
+db._save_book, db.WAIT_S = maybe_locked, 0.2
+answer = db.save_enquiry({"call_id": "late", "status": "partial"}, ["call_id", "status"])
+check("file locked: the save waits in the cache folder", answer.get("queued") and store.pending(db._cache_dir()) == 1, answer)
+locked[0] = False
+deadline = _time.time() + 60
+while store.pending(db._cache_dir()) and _time.time() < deadline:
+    _time.sleep(0.1)
+check("file free again: the waiting save goes in", "late" in [r[0] for r in openpyxl.load_workbook(db.EXCEL_PATH)["enquiries"].iter_rows(values_only=True)])
+db._save_book = real
+
+# 10. calls at the same time never reach each other: the name used while translating stays with its own call
+import i18n  # noqa: E402
+
+sys.setswitchinterval(1e-6)                      # switch between calls very often, as a busy server would
+people = [("आशा", "Asha"), ("रवि", "Ravi"), ("सुनीता", "Sunita"), ("इमरान", "Imran"), ("मीना", "Meena"), ("करण", "Karan")]
+crossed = []
+
+
+def translate(me):
+    hindi, mine = people[me]
+    for i in range(200):
+        out = i18n.localize(f"ठीक है जी, आपका नाम बदलकर {hindi} कर दिया है।", "en", mine)
+        if any(other in out for _h, other in people if other != mine):
+            crossed.append(out)
+
+
+workers = [threading.Thread(target=translate, args=(n,)) for n in range(len(people))]
+for w in workers:
+    w.start()
+for w in workers:
+    w.join()
+sys.setswitchinterval(0.005)
+check("translated calls at once never use another caller's name", not crossed, crossed[:2])
+server_text = open("server.py", encoding="utf-8").read()
+check("a customer number in both the collection and the sales list starts no call", "collection.customer(customer_id) is not None" not in server_text and "sales_topup.customer(customer_id) is not None" in server_text)
+check("listening, replying and voice have their own threads", all(p in server_text for p in ("_in_thread(_LISTEN_THREADS", "_in_thread(_REPLY_THREADS", "_in_thread(_VOICE_THREADS"))
+      and "asyncio.to_thread(voice.audio_for" not in server_text)
+c, out = ria_call("Haan", "Maine to bharti thi.", "Kal online se.")
+check("'bhar di thi' heard as 'bharti thi' is still a paid claim", c.outcome == "paid_claimed", c.outcome)
+
+# 11. calling lists from Excel, in a database (made-up people, a throwaway database)
+os.environ["CAMPAIGN_DB"] = os.path.join(tempfile.mkdtemp(), "campaigns.db")
+import campaigns  # noqa: E402
+
+
+def sheet_bytes(rows):
+    wb = openpyxl.Workbook()
+    for row in rows:
+        wb.active.append(row)
+    buf = _io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+FAKE_1, FAKE_2 = "9" + "0" * 8 + "1", "9" + "0" * 8 + "2"                  # made-up numbers, built here so no phone-like text sits in the file
+made = campaigns.create("Test list", "sales", sheet_bytes([["Name", "Mobile"], ["Asha", FAKE_1], ["Ravi", "12345"], ["Asha", FAKE_1], ["Meena", "+91 " + FAKE_2]]))
+check("upload: good rows added, bad and repeated rows reported by row number", made["added"] == 2 and made["problem_count"] == 2 and made["problems"][0].startswith("Row 3"), made)
+campaigns.block(FAKE_2)
+check("a do-not-call number is never handed to a dialer", [r["phone"] for r in campaigns.next_contacts(made["id"], 10)] == [FAKE_1])
+check("a number handed out once is not handed out again", campaigns.next_contacts(made["id"], 10) == [])
+check("the calling-list pages are limited to this computer", all("_this_pc_only(request)" in server_text.split(route, 1)[-1][:500]
+      for route in ("def campaigns_page", "def api_campaigns", "def api_campaign_template", "def api_campaign_export", "def api_campaign_upload", "def api_campaign_block")))
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

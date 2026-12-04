@@ -122,7 +122,7 @@ AWAY = r"\babhi (nahi|nahin) (hai|hain|hen)\b|(ghar|yahan|yaha)\s*(pe |par )?(na
 DEBIT = r"(nahi|nahin)\s*(kat|kate|kata)\b|(kat|kate)\s*(nahi|nahin)|(kati|kata|katta|katti|debit|cut)\s*(hi )?(nahi|nahin)|(nahi|nahin)\s*(kati|kata|cut|debit)|auto ?debit|mandate|nach|कटी नहीं|नहीं कटी|नहीं कटा"
 FUTURE = r"dung[aie]|doonga|denge|karung[aie]|karoong[aie]|karenge|kar dega|bharung[aie]|bhar d(u|oo)ng|de d(u|oo)ng|hojaega|ho jaega|ho jayega|करूँगा|करूंगा|दूँगा|दूंगा|देंगे|करेंगे|भर दूं|भर दूँ|हो जाएगा"
 DATE = r"\bkal\b|\baaj\b|parso|tarik|taarik|tareekh|salary (aate|aane|ke baad)|hafte|week|mahine|month|somvaar|somwar|mangal|budh|guru|shukr|shanivar|ravivar|monday|tuesday|wednesday|thursday|friday|saturday|sunday|din (me|mein|baad)|january|february|march|april|may\b|june|july|august|september|october|november|december|\d+\s*(tak|ko|date)|कल|आज|परसों|तारीख|तारीख़|हफ्ते|महीने|नवंबर|दिसंबर"
-PAID = r"\b(de|bhar|jama kar|pay kar)\s*chuk(a|i|e)\b|\bpehle hi (de|bhar|jama)\b|(phone ?pe|phonepe|google ?pay|gpay|paytm|upi|net ?banking|online|cash|cheque|branch|app)[^.?!]{0,25}(kiya tha|kar diya|kar di |kar chuk|de diya|de di |bhej diya|bhej di|kiya hai)|(jama|bhar|pay|paid|payment|kist|emi|installment)[^.?!]{0,25}(kar d[iy]|kar chuk|ho gay|ho chuk|di thi|diya tha|bhar di|chuka)|already|kar di hai|kar diya hai|bhar di|bhar diya|jama kar di|de diya|de di |paid|जमा कर दी|जमा कर दिया|भर दी|भर दिया|जमा हो गई|कर चुका"
+PAID = r"\bmaine\s+(?:to\s+|toh\s+)?bhar\s*(?:ti|di|dii)\s+(?:thi|tha)\b|\bbharti\s+thi\b|\b(de|bhar|jama kar|pay kar)\s*chuk(a|i|e)\b|\bpehle hi (de|bhar|jama)\b|(phone ?pe|phonepe|google ?pay|gpay|paytm|upi|net ?banking|online|cash|cheque|branch|app)[^.?!]{0,25}(kiya tha|kar diya|kar di |kar chuk|de diya|de di |bhej diya|bhej di|kiya hai)|(jama|bhar|pay|paid|payment|kist|emi|installment)[^.?!]{0,25}(kar d[iy]|kar chuk|ho gay|ho chuk|di thi|diya tha|bhar di|chuka)|already|kar di hai|kar diya hai|bhar di|bhar diya|jama kar di|de diya|de di |paid|जमा कर दी|जमा कर दिया|भर दी|भर दिया|जमा हो गई|कर चुका"
 HARD = r"business (band|thap|nahi chal)|dhandh\w* (band|thap|mand)|kaam (band|nahi chal)|haath tang|tangi\b|aarthik|financial (problem|issue|trouble)|nuksan|ghata\b|kamai (nahi|band)|income (nahi|band)|pais[ae]\s*(nahi|nahin|nai)|nahi hai pais|dikkat|problem|pareshani|naukri|job (chali|chhut)|bimaar|bimar|hospital|nuksaan|kaam band|tangi|पैसे नहीं|दिक्कत|परेशानी|बीमार|नौकरी"
 PENALTY = r"penalty|penlty|charge|late fee|jurmana|byaj|byaaj|पेनल्टी|चार्ज|जुर्माना|ब्याज"
 HOWPAY = r"kaise (jama|bhar|pay|de)|kahan (jama|bhar|pay|de)|kidhar jama|online|upi|phone ?pe|google ?pay|link bhej|कैसे जमा|कहाँ जमा|ऑनलाइन"
@@ -542,8 +542,9 @@ def save_result(call: CollectionCall, transcript: list, call_id: str, started: f
            "transcript": [{"who": "Ria" if r == "agent" else "Customer", "text": x} for r, x in transcript]}
     with _LOCK:
         rows = [r for r in results() if r["call_id"] != call_id] + [row]
-        with open(RESULTS_FILE, "w", encoding="utf-8") as f:
+        with open(RESULTS_FILE + ".writing", "w", encoding="utf-8") as f:
             json.dump(rows[-200:], f, ensure_ascii=False, indent=1)
+        os.replace(RESULTS_FILE + ".writing", RESULTS_FILE)
 
 
 def all_lines() -> list:

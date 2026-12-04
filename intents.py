@@ -30,7 +30,7 @@ BUSY = (r"\b(?:busy|vyast)\b|\bbaa?d\s+(?:mein|me|m)\s+(?:call|phone|baat)|\babh
         r"|(?:call|phone)\s+(?:baad\s+(?:mein|me)|later)|व्यस्त|बाद\s+में\s+(?:कॉल|फ़ोन|फोन|बात)")
 WHY = (r"\bbatana\s+(?:zaroori|jaruri|zaruri|jaroori)\b|\b(?:zaroori|jaruri|zaruri)\s+hai\s+(?:kya\s+)?(?:batana|ye)|\b(?:aapko|aap\s+ko)\s+(?:kyun|kyu|kyo)\s+bata"
        r"|\b(?:kyun|kyu|kyo)\s+bata(?:u|un|oon|ye|yen|na)\w*|क्यों\s+बताऊ")
-REFUSE = (rf"{_NO}\s+(?:bata|bta|bol)(?!\s+rah|\s+rh)(?:\s|$|u|n|oo|na|ya|\w*(?:ga|gi|ge))|\b(?:bata|bta)a?\s+{_NO}\s+(?:sak|paa?u|paa?o|chah)|\b{_NO}\s+(?:batana|bataana|btana)\b|\bbatana\s+{_NO}"
+REFUSE = (rf"{_NO}\s+(?:bata|bta|bol)(?!\s+rah|\s+rh)(?:\s|$|u|n|oo|na|ya|\w*(?:ga|gi|ge))|\b{_NO}\s+(?:bata|bta|bol)\s+(?:raha|rahi)\s+(?:hoon|hun|hu)\b|\b(?:bata|bta)a?\s+{_NO}\s+(?:sak|paa?u|paa?o|chah)|\b{_NO}\s+(?:batana|bataana|btana)\b|\bbatana\s+{_NO}"
           r"|\bniji\b|\bprivate\s+(?:hai|baat|matter|cheez)|\bpersonal\s+(?:hai|baat|matter|cheez|reason|views?)\b|\b(?:chhod\w*|chod\w*|rehne)\s+(?:do\s+|dijiye\s+)?(?:isko|ise|ye|yeh|isse)\b"
           r"|\b(?:isko|ise|ye|yeh)\s+(?:chhod\w*|chod\w*|rehne\s+d\w*)|\baage\s+badh\w*|\bbaad\s+(?:mein|me)\s+bata\w*|\bskip\b|नहीं\s+बता|बता\s+नहीं|निजी")
 DONT_KNOW = rf"\b(?:pata|pta|maloom|malum|yaad|idea)\s+(?:hi\s+|bhi\s+)?{_NO}\b|\b{_NO}\s+(?:pata|pta|maloom|malum|yaad)\b|\bsocha\s+{_NO}\b|\baap\s+(?:hi\s+)?bata\s*(?:o|do|iye|dijiye|dena)\b|पता\s+नहीं|मालूम\s+नहीं"

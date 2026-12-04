@@ -21,6 +21,7 @@ import time
 import uuid
 from collections import OrderedDict
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
 import numpy as np
@@ -87,6 +88,8 @@ for _k, _v in dict(LLM_MODEL=LLM_MODEL, DATA_BACKEND=DATA_BACKEND, VOICESTUDIO_U
 
 import brain  # noqa: E402  (after the settings are exported)
 import db  # noqa: E402
+if db.recover_pending():                                         # saves an earlier run left waiting in the cache folder
+    print("writing saves left over from the last run", flush=True)
 import forms  # noqa: E402
 import clips  # noqa: E402
 import denoise  # noqa: E402
@@ -101,6 +104,7 @@ import sales_topup  # noqa: E402
 import hardclips  # noqa: E402
 import export_excel  # noqa: E402
 import localonly  # noqa: E402
+import campaigns  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -109,6 +113,22 @@ STT_HINT = "फ़ोन नंबर नौ आठ सात छह पाँ�
 # One row per call in Excel (sheet "enquiries") and one full JSON file per call in calls/
 COLUMNS = ["call_id", "status", "started_at", "duration_s"] + forms.KEYS + ["details_text", "details_json", "needs_check", "confirmed_fields", "customer_ref", "ticket_id", "transcript"]
 CALLS_ON = [0]                    # open call pages: the background voice cache waits while a call is on, so the caller's own sentences get the voice engine first
+_SAVE_THREADS = ThreadPoolExecutor(max_workers=32, thread_name_prefix="save")
+
+
+_LISTEN_THREADS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="listen")
+_REPLY_THREADS = ThreadPoolExecutor(max_workers=64, thread_name_prefix="reply")
+_VOICE_THREADS = ThreadPoolExecutor(max_workers=128, thread_name_prefix="speak")      # a line already prepared is read at once even while new ones are being made
+
+
+async def _in_thread(pool, function, *args):
+    return await asyncio.get_running_loop().run_in_executor(pool, function, *args)
+
+
+async def _in_save_thread(function, *args):
+    return await asyncio.get_running_loop().run_in_executor(_SAVE_THREADS, function, *args)
+
+
 SESSIONS = OrderedDict()          # call_id -> CallSession (kept after the call so a late Submit still works)
 
 @contextlib.asynccontextmanager
@@ -298,7 +318,8 @@ def _load_stt():
         print(f"Whisper '{STT_MODEL_SIZE}' ready.", flush=True)
 
 
-def transcribe(audio: np.ndarray) -> str:
+def transcribe(audio: np.ndarray, saved_as: list = None) -> str:
+    """saved_as (a list) receives the name this clip's sound was saved under, so each call writes its own words beside its own sound."""
     if audio.size < listen.RATE * 0.3:
         return ""
     raw = audio
@@ -308,8 +329,11 @@ def transcribe(audio: np.ndarray) -> str:
             import soundfile as _sf
             os.makedirs(STT_DEBUG_DIR, exist_ok=True)
             _stamp = f"{int(time.time() * 1000)}"
+            while os.path.exists(os.path.join(STT_DEBUG_DIR, _stamp + ".wav")):      # two calls in the same millisecond
+                _stamp = str(int(_stamp) + 1)
             _sf.write(os.path.join(STT_DEBUG_DIR, _stamp + ".wav"), raw, listen.RATE, subtype="PCM_16")
-            _STT_DEBUG_LAST[0] = _stamp
+            if saved_as is not None:
+                saved_as.append(_stamp)
         except Exception:
             pass
     if STT_ENGINE == "gemini":
@@ -408,6 +432,62 @@ def api_export_customers(request: Request, start: str = "", end: str = "", with_
     name = f"ria_customers_{datetime.now().strftime('%Y-%m-%d_%H%M')}.xlsx"
     return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store", "X-Customers": str(count)})
+
+
+# --- calling lists (customer data): only on this computer
+@app.get("/campaigns")
+def campaigns_page(request: Request):
+    return FileResponse(os.path.join(WEB_DIR, "campaigns.html")) if _this_pc_only(request) else _not_here()
+
+
+@app.get("/api/campaigns")
+def api_campaigns(request: Request):
+    return JSONResponse({"campaigns": campaigns.listing()}, headers={"Cache-Control": "no-store"}) if _this_pc_only(request) else _not_here()
+
+
+def _xlsx(data: bytes, name: str):
+    return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@app.get("/api/campaigns/template")
+def api_campaign_template(request: Request, kind: str = "sales"):
+    if not _this_pc_only(request):
+        return _not_here()
+    kind = kind if kind in campaigns.KINDS else "sales"
+    return _xlsx(campaigns.template(kind), f"format_{kind}.xlsx")
+
+
+@app.get("/api/campaigns/{campaign_id}/export")
+def api_campaign_export(request: Request, campaign_id: int):
+    return _xlsx(campaigns.export(campaign_id), f"calling_list_{campaign_id}.xlsx") if _this_pc_only(request) else _not_here()
+
+
+@app.post("/api/campaigns/upload")
+async def api_campaign_upload(request: Request, name: str = "", kind: str = ""):
+    # the file is sent as the raw body: another website cannot send this content type here without the browser asking first
+    if not _this_pc_only(request) or "application/octet-stream" not in request.headers.get("content-type", ""):
+        return _not_here()
+    data = b""
+    async for part in request.stream():
+        data += part
+        if len(data) > 5 * 1024 * 1024:
+            return JSONResponse({"error": "The file is larger than 5 MB."}, status_code=413)
+    try:
+        return JSONResponse(await asyncio.to_thread(campaigns.create, name, kind, data))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/api/campaigns/block")
+async def api_campaign_block(request: Request):
+    if not _this_pc_only(request) or "application/json" not in request.headers.get("content-type", ""):
+        return _not_here()
+    try:
+        ok = await asyncio.to_thread(campaigns.block, (await request.json()).get("phone", ""))
+    except (ValueError, AttributeError):
+        ok = False
+    return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
 
 
 @app.get("/api/demo-crm")
@@ -562,7 +642,7 @@ class CallSession:
         self.turn_replies = []          # the reply written for each chunk (spoken once the caller has finished)
         self.last_clip = {}             # group -> last clip text played, to avoid repeating it back to back
         SESSIONS[self.call_id] = self
-        while len(SESSIONS) > 100:
+        while len(SESSIONS) > 2000:
             SESSIONS.popitem(last=False)
 
     # --- sending to the browser
@@ -594,6 +674,8 @@ class CallSession:
     def use_collection(self, customer_id: str) -> bool:
         """Turn this call into a DEMO call to a demo-CRM customer: EMI collection, or a top-up sales call."""
         person = collection.customer(customer_id)
+        if person is not None and sales_topup.customer(customer_id) is not None:      # in both lists: unclear which call this is, so no call
+            return False
         if person is not None:
             self.call = collection.CollectionCall(person)
             return True
@@ -628,7 +710,7 @@ class CallSession:
         """Save everything about this call: the lead or query, one Excel row, and a full JSON file.
         Rows are updated, not duplicated, by call_id."""
         if getattr(self.call, "collection", False):          # demo calls are kept apart from the company's leads and queries
-            await asyncio.to_thread(collection.save_result, self.call, list(self.transcript), self.call_id, self.started)
+            await _in_save_thread(collection.save_result, self.call, list(self.transcript), self.call_id, self.started)
             self.ticket = {"kind": "collection", "id": None}
             return {"enquiry": None, "ticket": self.ticket}
         record = self.build_record(status)
@@ -636,7 +718,7 @@ class CallSession:
         caller = {}
         if record.get("phone"):                      # the mobile number is the customer's unique ID: one registry row per number
             try:
-                caller = await asyncio.to_thread(db.save_caller, record["phone"], record.get("full_name", ""), self.call_id,
+                caller = await _in_save_thread(db.save_caller, record["phone"], record.get("full_name", ""), self.call_id,
                                                  record["started_at"], details.get("crm_customer_id", ""), bool(details.get("identity_verified")))
             except Exception as e:
                 print("could not update the callers registry", self.call_id, e, flush=True)
@@ -644,10 +726,10 @@ class CallSession:
         ticket = tickets.build(record, details, submitted=(status == "submitted"))
         info = {"kind": ticket["kind"], "id": None}
         try:
-            saved = await asyncio.to_thread(db.save_ticket, ticket["sheet"], ticket["row"], ticket["columns"],
+            saved = await _in_save_thread(db.save_ticket, ticket["sheet"], ticket["row"], ticket["columns"],
                                             ticket["id_col"], ticket["prefix"])
             info["id"] = saved.get("id")
-            await asyncio.to_thread(db.delete_ticket, tickets.other_sheet(ticket["kind"]), self.call_id)
+            await _in_save_thread(db.delete_ticket, tickets.other_sheet(ticket["kind"]), self.call_id)
         except Exception as e:                       # never lose the call record because the lead/query could not be written
             print("could not save", ticket["kind"], self.call_id, e, flush=True)
             info["error"] = type(e).__name__
@@ -655,8 +737,8 @@ class CallSession:
         record["ticket_id"] = info["id"] or ""
         full = {**record, "details": details, "ticket": info, "crm_access": self.call.audit,
                 "transcript_turns": [{"role": r, "text": t} for r, t in self.transcript], "turn_metrics": self.turn_metrics}
-        await asyncio.to_thread(db.save_call_json, full)
-        enquiry = await asyncio.to_thread(db.save_enquiry, record, COLUMNS)
+        await _in_save_thread(db.save_call_json, full)
+        enquiry = await _in_save_thread(db.save_enquiry, record, COLUMNS)
         return {"enquiry": enquiry, "ticket": info}
 
     def call_lang(self) -> str:
@@ -676,7 +758,7 @@ class CallSession:
             text = i18n.localize(hi_text, lg)
             code = lang_mod.TTS_CODE[lg]
             sentences = voice.split_sentences(text)
-            audio = [await asyncio.to_thread(voice.audio_for, voice.speakable(x, lg), voice.LIVE_FORMAT, code) for x in sentences]
+            audio = [await _in_thread(_VOICE_THREADS, voice.audio_for, voice.speakable(x, lg), voice.LIVE_FORMAT, code) for x in sentences]
             if transcript:
                 self._new_reply(True)
                 self.reply_pieces = list(zip(sentences, audio))
@@ -729,7 +811,7 @@ class CallSession:
             return
         await self.send(type="status", state="thinking")
         try:
-            text = await asyncio.to_thread(self.call.opening)
+            text = await _in_thread(_REPLY_THREADS, self.call.opening)
         except Exception:
             text = voice.LINES["system_problem"]
         await self.speak(text)
@@ -746,7 +828,7 @@ class CallSession:
         t0 = time.time()
         lg = self.call_lang()
         code = lang_mod.TTS_CODE[lg] if lg != "hi" else None
-        jobs = [asyncio.create_task(asyncio.to_thread(voice.audio_for, voice.speakable(sentence, lg), voice.LIVE_FORMAT, code))
+        jobs = [asyncio.create_task(_in_thread(_VOICE_THREADS, voice.audio_for, voice.speakable(sentence, lg), voice.LIVE_FORMAT, code))
                 for sentence in voice.split_sentences(text)]
         self.reply_pieces = list(zip(voice.split_sentences(text), jobs))
         shown = False
@@ -916,7 +998,8 @@ class CallSession:
     async def _hear(self, part: int, audio: np.ndarray, early: bool = False) -> str:
         """Transcribe one chunk and show it at once, without waiting for the replies to earlier chunks."""
         t = time.time()
-        text = await asyncio.to_thread(transcribe, audio)
+        saved_as = []
+        text = await _in_thread(_LISTEN_THREADS, transcribe, audio, saved_as)
         self._stt_times.append(time.time() - t)
         print(f"  chunk {part}: heard in {time.time() - t:.1f}s ({len(audio) / listen.RATE:.1f}s of speech): {text!r}", flush=True)
         if early and text and self._is_echo(text):
@@ -937,9 +1020,9 @@ class CallSession:
         if text and self.resume and self._made_up(text):
             print("    (words made up from noise: not an interruption)", flush=True)
             text = ""
-        if STT_DEBUG and _STT_DEBUG_LAST[0]:
+        if STT_DEBUG and saved_as:
             try:
-                with open(os.path.join(STT_DEBUG_DIR, _STT_DEBUG_LAST[0] + ".txt"), "w", encoding="utf-8") as _f:
+                with open(os.path.join(STT_DEBUG_DIR, saved_as[0] + ".txt"), "w", encoding="utf-8") as _f:
                     _f.write(text)
             except OSError:
                 pass
@@ -1034,7 +1117,7 @@ class CallSession:
             self.early, self.reply_held = [], False
             self.before_reply = (state, texts) if state is not None else None
             try:
-                replies = [await asyncio.to_thread(self.call.reply, " ".join(texts))]
+                replies = [await _in_thread(_REPLY_THREADS, self.call.reply, " ".join(texts))]
             except Exception as e:
                 print(f"  reply failed: {type(e).__name__}: {e}", flush=True)
                 replies = [None]
@@ -1052,7 +1135,7 @@ class CallSession:
                 await self.send(type="turn_end")
                 return
             try:
-                replies = [await asyncio.to_thread(self.call.not_heard)]
+                replies = [await _in_thread(_REPLY_THREADS, self.call.not_heard)]
             except Exception:
                 replies = []
         spoken = [r for r in replies if r]

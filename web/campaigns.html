@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ria calling lists</title>
+<style>
+  :root { --bg:#0b1530; --card:#142450; --line:#2b4076; --ink:#eef3ff; --dim:#a9b8df; --blue:#4fb4ff; --warn:#ffd27a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:1.4rem; margin:0 0 4px; } h2 { font-size:1.05rem; margin:0 0 10px; }
+  .note { color:var(--dim); font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:14px 0; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.85rem; color:var(--dim); flex:1 1 200px; }
+  input, select { background:#0e1b3d; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 11px; font:inherit; width:100%; }
+  button, a.btn { background:transparent; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:9px 14px; font:inherit; cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { border-color:var(--blue); }
+  button:focus-visible, a.btn:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+  .msg { color:var(--warn); white-space:pre-line; margin-top:10px; overflow-wrap:anywhere; }
+  .wrap { overflow-x:auto; } table { border-collapse:collapse; width:100%; min-width:620px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Calling lists</h1>
+  <p class="note">Upload customers from Excel. They are saved in a database on this computer. Ria cannot place phone calls yet: that needs a telephony service.</p>
+
+  <div class="card">
+    <h2>New list from Excel</h2>
+    <div class="row">
+      <label>List name <input id="name" type="text" maxlength="80" placeholder="e.g. December EMI"></label>
+      <label>Type of calling
+        <select id="kind"><option value="sales">Sales</option><option value="collection">Collection</option><option value="marketing">Marketing</option>
+          <option value="festival">Festival</option><option value="other">Other</option></select></label>
+      <label>Excel file (.xlsx) <input id="file" type="file" accept=".xlsx"></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="upload" type="button">Upload</button>
+      <a class="btn" id="template" href="/api/campaigns/template?kind=sales">Get empty Excel format</a>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>Saved lists</h2>
+    <div class="wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Customers</th><th>Waiting</th><th>Done</th><th>Do not call</th><th>Created</th><th>Excel</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Do not call</h2>
+    <div class="row"><label>Mobile number <input id="dnd" type="tel" maxlength="16"></label><button id="block" type="button">Never call this number</button></div>
+    <div class="msg" id="dndmsg" role="status"></div>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const cell = (text) => { const td = document.createElement("td"); td.textContent = text; return td; };       // always plain text, never page code
+
+  // the page fetches the file and saves it itself (a browser may refuse a direct download over an untrusted certificate)
+  async function save(url, fallback) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("Could not download.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = fallback;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  async function load() {
+    try {
+      const d = await (await fetch("/api/campaigns", { cache: "no-store" })).json();
+      $("rows").replaceChildren(...d.campaigns.map((c) => {
+        const tr = document.createElement("tr");
+        [c.name, c.kind, c.total || 0, c.pending || 0, c.done || 0, c.do_not_call || 0, c.created_at].forEach((v) => tr.append(cell(v)));
+        const td = document.createElement("td"), b = document.createElement("button");
+        b.type = "button"; b.textContent = "Download";
+        b.onclick = () => save("/api/campaigns/" + c.id + "/export", "calling_list_" + c.id + ".xlsx").catch((e) => { $("msg").textContent = e.message; });
+        td.append(b); tr.append(td);
+        return tr;
+      }));
+    } catch (e) { $("msg").textContent = "Could not load the lists. Check that Ria is running."; }
+  }
+
+  $("kind").onchange = () => { $("template").href = "/api/campaigns/template?kind=" + $("kind").value; };
+  $("template").onclick = (e) => { e.preventDefault(); save($("template").getAttribute("href"), "format_" + $("kind").value + ".xlsx").catch((x) => { $("msg").textContent = x.message; }); };
+
+  $("upload").onclick = async () => {
+    const file = $("file").files[0];
+    if (!$("name").value.trim() || !file) { $("msg").textContent = "Give the list a name and choose an Excel file."; return; }
+    if (file.size > 5 * 1024 * 1024) { $("msg").textContent = "The file is larger than 5 MB. Split it into smaller files."; return; }
+    $("msg").textContent = "Uploading...";
+    $("upload").disabled = true;
+    try {
+      const q = new URLSearchParams({ name: $("name").value.trim(), kind: $("kind").value });
+      const r = await fetch("/api/campaigns/upload?" + q.toString(), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+      const d = await r.json();
+      if (!r.ok) { $("msg").textContent = d.error || "Upload failed."; return; }
+      $("msg").textContent = `${d.added} customers added.` + (d.do_not_call ? ` ${d.do_not_call} are on the do-not-call list.` : "") +
+        (d.problem_count ? `\n${d.problem_count} rows were not added:\n` + d.problems.slice(0, 20).join("\n") : "");
+      $("name").value = ""; $("file").value = "";
+      load();
+    } catch (e) { $("msg").textContent = "Upload failed. Check that Ria is running."; }
+    finally { $("upload").disabled = false; }
+  };
+
+  $("block").onclick = async () => {
+    const r = await fetch("/api/campaigns/block", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: $("dnd").value }) });
+    $("dndmsg").textContent = r.ok ? "Saved. This number will not be called." : "Enter a 10-digit mobile number.";
+    if (r.ok) { $("dnd").value = ""; load(); }
+  };
+  load();
+</script>
+</body>
+</html>

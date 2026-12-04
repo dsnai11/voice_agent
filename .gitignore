@@ -39,3 +39,13 @@ voice_ref/
 approved/
 voice_recordings*/
 demo_crm/results.json
+
+# saves waiting for their turn (store.py) and half-written side files: never upload
+cache/
+*.writing
+*.part
+
+# calling lists database (customer data): never upload
+*.db
+*.db-wal
+*.db-shm

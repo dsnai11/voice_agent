@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import re
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _TABLES = {}
@@ -258,10 +259,10 @@ def _log_missing(s: str, lang: str):
 
 def _roman(name: str) -> str:
     """The new name in English letters: the caller's own spelling from the form, set just before the reply is translated."""
-    return _CALLER[0] or name
+    return getattr(_CALLER, "name", "") or name
 
 
-_CALLER = [""]
+_CALLER = threading.local()            # each reply is translated in one thread from start to end: its name stays its own (two calls at once never mix)
 
 
 def sentence(s: str, lang: str, name: str = "") -> str:
@@ -281,7 +282,7 @@ def sentence(s: str, lang: str, name: str = "") -> str:
 
 def localize(text: str, lang: str, name: str = "") -> str:
     """The whole reply, sentence by sentence."""
-    _CALLER[0] = name
+    _CALLER.name = name
     if not text or lang == "hi" or lang not in ("en", "gu", "mwr"):
         return text
     return " ".join(sentence(p, lang, name) for p in SPLIT.split(text.strip()) if p.strip())

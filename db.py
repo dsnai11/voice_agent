@@ -18,9 +18,12 @@ import shutil
 import tempfile
 import threading
 import unicodedata
+from concurrent.futures import TimeoutError as _StillWaiting
 from datetime import datetime
 
 import requests
+
+import store
 
 BACKEND = os.environ.get("DATA_BACKEND", "excel").lower()
 EXCEL_PATH = os.environ.get("COMPANY_XLSX", os.path.join(os.path.dirname(os.path.abspath(__file__)), "company_data.xlsx"))   # next to the code (on D:); never a fixed C: path
@@ -127,8 +130,8 @@ def _xl_orders(customer_id):
     ]
 
 
-def _xl_callback(phone, note):
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+def _xl_callback(phone, note, now=""):
+    now = now or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
         from openpyxl import load_workbook
 
@@ -138,12 +141,10 @@ def _xl_callback(phone, note):
         if ws.max_row == 1 and ws.cell(1, 1).value is None:
             ws.append(["phone", "note", "created_at"])
         ws.append([phone, note, now])
-        wb.save(EXCEL_PATH)
+        _save_book(wb)
         return {"ok": True}
-    except PermissionError:   # file open in Excel -> don't lose the request
-        with open(os.path.join(os.path.dirname(EXCEL_PATH), "callbacks_pending.csv"), "a", newline="", encoding="utf-8") as f:
-            csv.writer(f).writerow([phone, note, now])
-        return {"ok": True, "note": "saved to callbacks_pending.csv (Excel file was open)"}
+    except PermissionError:   # file open in Excel: the writer keeps it in line and tries again
+        raise
 
 
 # ------------------------------- API backend -------------------------------
@@ -174,10 +175,44 @@ def get_orders(customer_id: str) -> list:
 def request_callback(phone: str, note: str) -> dict:
     if BACKEND == "api":
         return _api("POST", "callback", json={"phone": phone, "note": note})
-    return _xl_callback(phone, note)
+    store.submit(_cache_dir(), "callback", {"phone": phone, "note": note, "now": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+    return {"ok": True}                                   # not waited for: the caller is on the line; the writer puts it in the store in turn
 
 
 _xl_lock = threading.Lock()     # two calls ending at the same moment must not write the workbook together
+WAIT_S = float(os.environ.get("STORE_WAIT_S", "20"))      # how long a call waits for its own save; after that it stays safely in line
+
+
+def _cache_dir() -> str:
+    """Where saves wait for their turn: next to the data file, one folder per data file."""
+    return os.path.join(os.path.dirname(os.path.abspath(EXCEL_PATH)), "cache", os.path.basename(EXCEL_PATH))
+
+
+def _queued(op: str, if_still_waiting, **kwargs):
+    """Every write to the data store goes through the one writer (store.py), in the order it arrived."""
+    future = store.submit(_cache_dir(), op, kwargs)
+    try:
+        return future.result(timeout=WAIT_S)
+    except _StillWaiting:
+        return if_still_waiting
+
+
+def recover_pending() -> int:
+    """Called when the server starts: writes what an earlier run left waiting."""
+    return store.recover(_cache_dir())
+
+
+def _save_book(wb) -> None:
+    side = EXCEL_PATH + ".writing"
+    wb.save(side)
+    try:
+        os.replace(side, EXCEL_PATH)
+    except PermissionError:
+        try:
+            os.remove(side)
+        except OSError:
+            pass
+        raise
 
 
 def _cell(v):
@@ -192,8 +227,9 @@ def save_call_json(record: dict) -> str:
     folder = os.path.join(os.path.dirname(EXCEL_PATH), "calls")
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, f"{record['call_id']}.json")
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path + ".writing", "w", encoding="utf-8") as f:
         json.dump(record, f, ensure_ascii=False, indent=2)
+    os.replace(path + ".writing", path)
     return path
 
 
@@ -230,7 +266,7 @@ def _xl_upsert(sheet: str, columns: list, record: dict, key_col: str = "call_id"
             target = max(ws.max_row + 1, 2)
         for i, h in enumerate(header, 1):
             ws.cell(target, i, _cell(record.get(h, "")))
-        wb.save(EXCEL_PATH)
+        _save_book(wb)
         return record
 
 
@@ -241,14 +277,12 @@ def save_enquiry(record: dict, columns: list) -> dict:
     if BACKEND == "api":
         # >>> ADAPT to your application's endpoint
         return _api("POST", "enquiry", json=record)
-    try:
-        _xl_upsert("enquiries", cols, record)
-        return {"ok": True}
-    except PermissionError:   # file open in Excel -> the JSON copy still exists; also queue a CSV row
-        path = os.path.join(os.path.dirname(EXCEL_PATH), "enquiries_pending.csv")
-        with open(path, "a", newline="", encoding="utf-8") as f:
-            csv.writer(f).writerow([_cell(record.get(c, "")) for c in cols])
-        return {"ok": True, "note": "Excel file was open; saved to enquiries_pending.csv and calls/ instead"}
+    return _queued("enquiry", {"ok": True, "queued": True, "note": "waiting in the cache folder"}, record=record, cols=cols)
+
+
+def _write_enquiry(record: dict, cols: list) -> dict:
+    _xl_upsert("enquiries", cols, record)
+    return {"ok": True}
 
 
 CALLER_COLUMNS = ["customer_ref", "phone", "names_seen", "first_call_at", "last_call_at", "calls", "last_call_id",
@@ -261,7 +295,10 @@ def save_caller(phone, name: str, call_id: str, when: str, crm_customer_id: str 
     digits = spoken_digits(phone)[-10:]
     if len(digits) != 10 or BACKEND == "api":          # >>> ADAPT for api: customers are matched by phone in the company's CRM
         return {}
+    return _queued("caller", {}, digits=digits, name=name, call_id=call_id, when=when, crm_customer_id=crm_customer_id, verified=verified)
 
+
+def _write_caller(digits: str, name: str, call_id: str, when: str, crm_customer_id: str = "", verified: bool = False) -> dict:
     def merge(existing: dict, new: dict) -> dict:
         names = [n for n in str(existing.get("names_seen") or "").split("; ") if n]
         if new["names_seen"] and new["names_seen"].lower() not in [n.lower() for n in names]:
@@ -274,11 +311,8 @@ def save_caller(phone, name: str, call_id: str, when: str, crm_customer_id: str 
 
     record = {"phone": digits, "names_seen": (name or "").strip(), "first_call_at": when, "last_call_at": when, "calls": 1,
               "last_call_id": call_id, "crm_customer_id": crm_customer_id, "identity_verified_ever": "yes" if verified else ""}
-    try:
-        saved = _xl_upsert("callers", CALLER_COLUMNS, record, "phone", "customer_ref", "CU-", merge=merge)
-        return {"customer_ref": saved["customer_ref"], "calls": saved["calls"]}
-    except PermissionError:                             # Excel open: the registry can be rebuilt from the calls, so do not fail the call
-        return {}
+    saved = _xl_upsert("callers", CALLER_COLUMNS, record, "phone", "customer_ref", "CU-", merge=merge)
+    return {"customer_ref": saved["customer_ref"], "calls": saved["calls"]}
 
 
 def save_ticket(sheet: str, record: dict, columns: list, id_col: str, prefix: str) -> dict:
@@ -289,21 +323,23 @@ def save_ticket(sheet: str, record: dict, columns: list, id_col: str, prefix: st
         # >>> ADAPT: POST /leads or /queries on your CRM / support system; return its id
         out = _api("POST", sheet, json=record)
         return {"ok": True, "id": out.get("id") or out.get(id_col)}
-    try:
-        saved = _xl_upsert(sheet, cols, record, "call_id", id_col, prefix)
-        return {"ok": True, "id": saved[id_col]}
-    except PermissionError:   # Excel open: queue it and give the call a temporary reference
-        temp_id = f"{prefix}{record['call_id'][:6].upper()}"
-        path = os.path.join(os.path.dirname(EXCEL_PATH), f"{sheet}_pending.csv")
-        with open(path, "a", newline="", encoding="utf-8") as f:
-            csv.writer(f).writerow([_cell({**record, id_col: temp_id}.get(c, "")) for c in cols])
-        return {"ok": True, "id": temp_id, "note": f"Excel file was open; queued in {sheet}_pending.csv"}
+    waiting = {"ok": True, "queued": True, "id": f"{prefix}{str(record['call_id'])[:6].upper()}", "note": "waiting in the cache folder"}
+    return _queued("ticket", waiting, sheet=sheet, cols=cols, record=record, id_col=id_col, prefix=prefix)
+
+
+def _write_ticket(sheet: str, cols: list, record: dict, id_col: str, prefix: str) -> dict:
+    saved = _xl_upsert(sheet, cols, record, "call_id", id_col, prefix)
+    return {"ok": True, "id": saved[id_col]}
 
 
 def delete_ticket(sheet: str, call_id: str) -> None:
     """Remove a call's record from a sheet (used when a call's type changes, e.g. query -> lead)."""
     if BACKEND == "api" or not os.path.exists(EXCEL_PATH):
         return
+    _queued("delete", None, sheet=sheet, call_id=call_id)
+
+
+def _write_delete(sheet: str, call_id: str) -> None:
     from openpyxl import load_workbook
 
     with _xl_lock:
@@ -319,10 +355,10 @@ def delete_ticket(sheet: str, call_id: str) -> None:
             for r in range(ws.max_row, 1, -1):
                 if ws.cell(r, col).value == call_id:
                     ws.delete_rows(r)
-                    wb.save(EXCEL_PATH)
+                    _save_book(wb)
                     return
         except PermissionError:
-            pass
+            raise                          # the writer waits and tries again
 
 
 def previous_requests(phone, limit: int = 5) -> list:
@@ -358,3 +394,7 @@ def previous_requests(phone, limit: int = 5) -> list:
                             "saved_name": str(d.get("full_name") or ""), "complete": str(d.get("record_status") or "").startswith("submitted")})
         wb.close()
     return sorted(out, key=lambda x: x["created_at"], reverse=True)[:limit]
+
+
+for _op, _function in (("enquiry", _write_enquiry), ("caller", _write_caller), ("ticket", _write_ticket), ("delete", _write_delete), ("callback", _xl_callback)):
+    store.register(_op, _function)
