@@ -342,5 +342,9 @@ check("an unanswered sentence is kept once", learner.note_unanswered(talk) == 1 
 check("a sentence with a number is not kept", learner.note_unanswered([("caller", "mera 5000 wala hisab"), ("agent", "समझ नहीं आया")]) == 0)
 check("the server learns during the call", "self._learn_now()" in open("server.py", encoding="utf-8").read())
 
+# 16. faults from a call: ending words, a purpose that sounds like a question, a day's earning
+check("'bas itna kaafi hai' ends the call", ask.wants_to_end("Nahi nahi bas aapke liye itna kaaphi hai."))
+check("'itna kaafi hai kya?' does not", not ask.wants_to_end("Kya itna kaafi hai?"))
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

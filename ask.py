@@ -298,6 +298,8 @@ def wants_to_end(text: str, asked=None, mid_number: bool = False) -> bool:
     low = re.sub(r"\s+", " ", text.lower()).strip()
     if _has(_KEEP_ON, low):
         return False
+    if _has(r"^(?:nahi|nahin|no)\b.{0,40}\bitna\s+(?:hi\s+)?(?:kaafi|kaaphi|kafi)(?:\s+hai)?\W*$", low):       # "nahi nahi bas, itna kaafi hai"
+        return True
     if any(_has(p, low) for p in _END_CALL):
         return not _has(r"\b(?:loan|emi|account|khata|card)\b\s+(?:band|cut)", low)
     if mid_number or asked in ("amount_confirm", "phone_confirm") or re.search(r"\d|\b(?:lakh|laakh|hazaar|hazar|crore|saal|mahine|rupaye|rupye)\b", low):

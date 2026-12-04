@@ -102,6 +102,7 @@ ALT_REPLIES = {
     ("low_salary", "pensioner"): "जी, पेंशनर की इनकम पेंशन और बैंक स्टेटमेंट से देखी जाती है, और सही रकम टीम चेक करके बताएगी।",
     ("new_job", "self-employed"): "जी, बिज़नेस वालों के लिए आमतौर पर कम से कम दो साल का बिज़नेस देखा जाता है।",
 }
+DAILY_LINE = "अच्छा जी, रोज़ की कमाई। महीने में कुल मिलाकर लगभग कितना हो जाता है?"
 SOFT_SLOTS = ("loan_purpose", "employment", "monthly_income", "work_tenure", "city", "existing_emi", "existing_loan_amount")
 EXAMPLES = {"existing_loan_amount": "आप बस रकम बोल दीजिए, जैसे दो लाख।", "work_tenure": "आप बस बोल दीजिए, जैसे दो साल या छह महीने।", "loan_purpose": "आप बस एक-दो शब्द में बता दीजिए, जैसे मेडिकल, शादी या घर की मरम्मत।", "existing_emi": "आप बस रकम बोल दीजिए, जैसे पाँच हज़ार।", "full_name": "जैसे, मेरा नाम अर्जुन शर्मा है।", "loan_type": "आप बस पर्सनल, पेडे या सैलरी बोल दीजिए।", "loan_amount": "आप बस रकम बोल दीजिए, जैसे पाँच लाख।",
             "employment": "आप बस नौकरी या बिज़नेस बोल दीजिए।", "monthly_income": "आप बस रकम बोल दीजिए, जैसे पचास हज़ार।", "city": "आप बस शहर का नाम बोल दीजिए, जैसे जयपुर।",
@@ -1022,7 +1023,7 @@ class Flow:
                 self.paused = False
                 return edits._then(self, intents.HELP_LINE)
             # --- "mera personal kaam hai" is the reason for the loan, not a question about the personal loan
-            purpose = ask.simple_purpose(text) if self.asked in ("loan_purpose", "loan_type", "loan_amount") and "loan_purpose" not in self.v and not parse_loan_type(text.lower().replace("personal kaam", "")) \
+            purpose = ask.simple_purpose(text) if self.asked in ("loan_purpose", "loan_type", "loan_amount") and "loan_purpose" not in self.v and not parse_loan_type(text.lower().replace("personal kaam", "").replace("personally", "")) \
                 and not any(re.search(p, low) for _w, p in PURPOSE_PATTERNS if _w != "personal use") and (self.asked == "loan_purpose" or re.search(r"\b(?:kaam|zaroorat|zarurat|jarurat)\b", low)) else ""
             if purpose:
                 self.v["loan_purpose"] = purpose
@@ -1036,6 +1037,10 @@ class Flow:
                 self.intern_asked = True
                 self._save(details={"work_note": "internship"})
                 return ask.INTERN_LINE
+        # --- "dihaadi sau rupaye din ki": a day's earning is not saved as a month's; the month's total is asked once
+        if self.asked == "monthly_income" and not getattr(self, "daily_asked", False) and re.search(r"\b(?:din\s+k[ai]|roz\s+k[ai]|per\s+day|rozana)\b", low) and (parse_amount(text, minimum=50) or re.search(r"\b(?:sau|rupa?[iy]e?|rupye|kama\w*|dih?aa?di|tih?aa?di)\b", low)):
+            self.daily_asked = True
+            return DAILY_LINE
         # --- "mera paanch lakh ka loan chal raha hai, to kya naya milega?": noted now, so it is not asked later
         if self.v.get("existing_loans") is None and self.asked not in ("full_name", "existing_loans", "existing_loan_amount", "existing_emi", "phone", "phone_confirm", "amount_confirm") \
                 and looks_like_question(text) and re.search(r"\b(?:mera|meri|ek|abhi)\b.{0,60}\b(?:loan|emi)\b.{0,25}\bchal\s+(?:raha|rahi|rha|rhi)\b", low) and not ask.not_running_statement(text) \
@@ -1572,7 +1577,7 @@ class Flow:
             core["preferred_callback_time"] = " ".join(text.split())[:80]
             core["consent_to_contact"] = "yes"
             captured += ["callback_time", "consent"]
-        if asked == "consent" and "consent" not in captured and not (bank and question_here) and not ask.first_tell_me(text) and not ask.wants_telling(text):
+        if asked == "consent" and "consent" not in captured and not re.search(r"\bna\s*\?\s*$", low) and not (bank and question_here) and not ask.first_tell_me(text) and not ask.wants_telling(text):
             yn = yes_no(text)
             if yn:
                 core["consent_to_contact"] = yn
@@ -1605,6 +1610,8 @@ class Flow:
                     self.v[k] = details[k]
             self._sync_reason()
 
+        if self.asked == "loan_purpose" and ask.simple_purpose(text):       # "mujhe koi kaam hai" is the purpose, not "why did you call?"
+            bank = [m for m in bank if m["id"] != "why_call"]
         if "loan_amount" in captured and not asks_something(text):          # "5 lakh tak ka loan chahiye tha" says the amount, it does not ask for one
             bank = [m for m in bank if m["id"] not in ("how_much_loan", "loan_amount_ask", "instant_loan")]
             ids = [m["id"] for m in bank]
