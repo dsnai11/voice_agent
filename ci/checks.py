@@ -346,5 +346,22 @@ check("the server learns during the call", "self._learn_now()" in open("server.p
 check("'bas itna kaafi hai' ends the call", ask.wants_to_end("Nahi nahi bas aapke liye itna kaaphi hai."))
 check("'itna kaafi hai kya?' does not", not ask.wants_to_end("Kya itna kaafi hai?"))
 
+# 17. suggestions come only from approved answers and are used only after approval
+import suggest  # noqa: E402
+
+learner.PATH = os.path.join(tempfile.mkdtemp(), "learned.json")
+learner.OPEN_PATH = os.path.join(os.path.dirname(learner.PATH), "unanswered.json")
+learner.note_unanswered(talk)
+check("invented text is never taken as an answer", suggest.choose("x", lambda p: "rate is 5 percent") == "")
+import replybank  # noqa: E402
+fit = replybank.entry("why_call")["examples"][0]
+check("a fitting approved answer is picked", suggest.choose(fit, lambda p: "why_call") == "why_call")
+replybank_match, replybank.match = replybank.match, lambda *a: [{"id": "why_call"}]
+suggest.run(lambda p: "why_call")
+replybank.match = replybank_match
+waiting = suggest.listing()
+check("a suggestion waits and nothing is learned yet", waiting and waiting[0]["answer"] == "why_call" and not os.path.exists(learner.PATH))
+check("approval teaches it", suggest.decide(waiting[0]["key"], True) and os.path.exists(learner.PATH) and not suggest.listing())
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ria: suggested answers</title>
+<style>body{font:16px system-ui;max-width:760px;margin:24px auto;padding:0 16px;background:#0b1740;color:#eef}div.c{border:1px solid #46a;border-radius:10px;padding:12px;margin:10px 0}button{font:inherit;padding:6px 14px;margin-right:8px;cursor:pointer}</style>
+<h2>Suggested answers</h2><p>Ria uses a suggestion only after you press Approve.</p><div id="list"></div>
+<script>
+const list = document.getElementById("list");
+function add(parent, tag, text) { const e = document.createElement(tag); e.textContent = text; parent.appendChild(e); return e; }
+async function load() {
+  const items = await (await fetch("/api/suggest")).json();
+  list.textContent = items.length ? "" : "Nothing waiting.";
+  for (const item of items) {
+    const card = add(list, "div", ""); card.className = "c";
+    add(card, "p", "Customer: " + item.said);
+    add(card, "p", item.reply ? "Suggested answer: " + item.reply : item.looked ? "No approved answer fits: a new answer is needed from the company." : "Not looked at yet (done after a call ends).");
+    const send = approve => async () => { await fetch("/api/suggest", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key: item.key, approve})}); load(); };
+    if (item.reply) add(card, "button", "Approve").onclick = send(true);
+    add(card, "button", "Reject").onclick = send(false);
+  }
+}
+load();
+</script>

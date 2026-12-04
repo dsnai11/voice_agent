@@ -107,6 +107,7 @@ import localonly  # noqa: E402
 import campaigns  # noqa: E402
 import learner  # noqa: E402
 import unsaid  # noqa: E402
+import suggest  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -141,6 +142,14 @@ def _learn_from(calls: list) -> None:
             print(f"learned from a call: a new way of asking the '{answer}' question", flush=True)
     except Exception as e:
         print(f"learning skipped ({type(e).__name__})", flush=True)
+
+
+def _think() -> None:
+    """After a call: suggest approved answers for what she could not answer (suggest.py). Nothing is used without approval."""
+    try:
+        suggest.run()
+    except Exception as e:
+        print(f"suggesting skipped ({type(e).__name__})", flush=True)
 
 
 async def _in_save_thread(function, *args):
@@ -426,6 +435,30 @@ async def api_clip_save(request: Request, stamp: str):
     try:
         body = await request.json()
         ok = hardclips.save(stamp, str(body.get("status", "")), body.get("said", ""), body.get("signs"))
+    except (ValueError, AttributeError, TypeError):
+        ok = False
+    return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
+
+
+@app.get("/suggest")
+def suggest_page(request: Request):
+    return FileResponse(os.path.join(WEB_DIR, "suggest.html")) if _this_pc_only(request) else _not_here()
+
+
+@app.get("/api/suggest")
+def api_suggest(request: Request):
+    if not _this_pc_only(request):
+        return _not_here()
+    return JSONResponse(suggest.listing(), headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/suggest")
+async def api_suggest_decide(request: Request):
+    if not _this_pc_only(request) or "application/json" not in request.headers.get("content-type", ""):
+        return _not_here()
+    try:
+        body = await request.json()
+        ok = suggest.decide(str(body.get("key", "")), body.get("approve") is True)
     except (ValueError, AttributeError, TypeError):
         ok = False
     return JSONResponse({"ok": ok}, status_code=200 if ok else 400)
@@ -760,6 +793,7 @@ class CallSession:
         enquiry = await _in_save_thread(db.save_enquiry, record, COLUMNS)
         lines = [("agent" if r == "agent" else "caller", t) for r, t in self.transcript]
         _LEARN_THREAD.submit(_learn_from, [(self.call_id, lines, record.get("full_name", ""))])      # not waited for
+        _LEARN_THREAD.submit(_think)
         return {"enquiry": enquiry, "ticket": info}
 
     def _learn_now(self) -> None:
