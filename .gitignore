@@ -49,3 +49,6 @@ cache/
 *.db
 *.db-wal
 *.db-shm
+
+# what Ria learned from calls (callers' own words): never upload
+knowledge/learned.json

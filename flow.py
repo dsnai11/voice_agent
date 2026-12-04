@@ -25,6 +25,7 @@ import eligibility
 import cibil
 import forms
 import replybank
+import learner
 import voice
 
 FREE_RULES = ("तुम रिया हो, लक्ष्मी इंडिया फाइनेंस लिमिटेड की फ़ोन असिस्टेंट (महिला; कंपनी की ऑटोमेटेड असिस्टेंट - 'एआई' शब्द कभी मत बोलो, अपना परिचय सिर्फ़ पूछने पर दो, और इंसान होने का दावा कभी मत करो)। कॉलर ने अभी जो पूछा या कहा है उसका सीधा, सही और विनम्र जवाब दो।\n"
@@ -734,6 +735,12 @@ class Flow:
             reply = ask.drop_reasking(reply)
         if reply and edits.RUNNING_LINE in reply and re.search(r"\b(?:do|teen|chaa?r|dono|2|3|4|two|three|kai)\s+(?:\w+\s+)?(?:loans?|emi)\b", raw.lower()):
             reply = reply.replace(edits.RUNNING_LINE, ask.MANY_RUNNING_LINE)
+        if reply is not None and any(f in reply for f in learner.FAILED):
+            known = learner.lookup(inner)
+            if known:
+                parts = [p for p in re.split(r"(?<=[।?!])\s+", reply) if p]
+                kept = [p for p in parts if p.endswith("?") and not any(f in p for f in learner.FAILED) and "बोल सकते" not in p]
+                reply = " ".join([_drop_trailing_questions(known) if kept else known] + kept[-1:])
         if reply is not None and self.note_first:                   # something she noted from inside a question
             reply = f"{self.note_first} {reply}"
         if reply is None or self.lang == "hi":

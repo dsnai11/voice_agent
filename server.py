@@ -75,7 +75,7 @@ LAN = _setting("LAN", "0") == "1"                                        # 1 = a
 LAN_PORT = int(_setting("LAN_PORT", "8443"))
 LAN_CERT = _setting("LAN_CERT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "lan.crt"))
 LAN_KEY = _setting("LAN_KEY", os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "lan.key"))
-FILLER_DELAY_S = float(_setting("FILLER_DELAY_S", "3.0"))                # play a waiting phrase if writing the reply takes longer than this ...
+FILLER_DELAY_S = float(_setting("FILLER_DELAY_S", "6.0"))                # play a waiting phrase if writing the reply takes longer than this ...
 FILLER_PER_CALL = int(_setting("FILLER_PER_CALL", "1"))                  # ... and at most this many times in one call ("ji, ek minute" everywhere sounded wrong)
 MAX_CALL_S = int(_setting("MAX_CALL_S", "0"))                       # 0 = no limit on how long a call can last
 STT_DEBUG = _setting("STT_DEBUG", "0") == "1"                              # 1 = save every chunk of caller audio + what was heard (for tuning the listener)
@@ -105,6 +105,8 @@ import hardclips  # noqa: E402
 import export_excel  # noqa: E402
 import localonly  # noqa: E402
 import campaigns  # noqa: E402
+import learner  # noqa: E402
+import unsaid  # noqa: E402
 import random  # noqa: E402
 import voice  # noqa: E402
 
@@ -123,6 +125,18 @@ _VOICE_THREADS = ThreadPoolExecutor(max_workers=128, thread_name_prefix="speak")
 
 async def _in_thread(pool, function, *args):
     return await asyncio.get_running_loop().run_in_executor(pool, function, *args)
+
+
+_LEARN_THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="learn")
+
+
+def _learn_from(calls: list) -> None:
+    """After a call: learn what is safe from it (learner.py). Never disturbs a call."""
+    try:
+        for said, answer in learner.learn(calls)["added"]:
+            print(f"learned from a call: a new way of asking the '{answer}' question", flush=True)
+    except Exception as e:
+        print(f"learning skipped ({type(e).__name__})", flush=True)
 
 
 async def _in_save_thread(function, *args):
@@ -233,6 +247,7 @@ def _prewarm_voice():
         with open(replybank.BANK_PATH, encoding="utf-8") as _f0:               # the reply bank answers first: they are spoken as the pieces voice.split_sentences makes
             bank_pieces = [pc for e in _j0.load(_f0)["entries"] for pc in voice.split_sentences(e["reply"])]
         wanted = list(dict.fromkeys(voice.split_sentences(brain.SLOW_ANSWER) + [pc for t in collection.all_lines() + sales_topup.all_lines() for pc in voice.split_sentences(t)] + _form_pieces() + _form_combos() + _refusal_replies() + bank_pieces + [x for t in flow.static_sentences() + IDLE_LINES for x in voice.split_sentences(t)] + _replay_pieces()))     # questions every call asks come first; what the saved calls needed last
+        wanted = list(dict.fromkeys(wanted + [pc for x in wanted if unsaid.clean(x) != x for pc in voice.split_sentences(unsaid.clean(x))]))
         todo = [] if voice.ENGINE == "elevenlabs" else [x for x in wanted if not os.path.exists(voice.cache_path(voice.speakable(x), voice.LIVE_FORMAT))
                                                        and voice.approved_audio(x) is None]
         print(f"voice cache: {len(todo)} common sentences to prepare in the background", flush=True)
@@ -739,6 +754,8 @@ class CallSession:
                 "transcript_turns": [{"role": r, "text": t} for r, t in self.transcript], "turn_metrics": self.turn_metrics}
         await _in_save_thread(db.save_call_json, full)
         enquiry = await _in_save_thread(db.save_enquiry, record, COLUMNS)
+        lines = [("agent" if r == "agent" else "caller", t) for r, t in self.transcript]
+        _LEARN_THREAD.submit(_learn_from, [(self.call_id, lines, record.get("full_name", ""))])      # not waited for
         return {"enquiry": enquiry, "ticket": info}
 
     def call_lang(self) -> str:
@@ -820,7 +837,7 @@ class CallSession:
         """Send the reply one sentence at a time. Every sentence starts generating at once (sentences heard before come straight
         from the cache), and the text appears on screen together with the first audio, so what is written is what is being said."""
         self.cut = False
-        text = self._without_heard(text)
+        text = self._without_heard(unsaid.clean(text))
         gen = self._new_reply(end_turn)
         self.reply_seconds = 0.0
         self.transcript.append(("agent", text))

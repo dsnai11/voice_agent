@@ -24,6 +24,7 @@ sys.path.insert(0, HERE)
 import openpyxl  # noqa: E402
 
 import brain  # noqa: E402
+import unsaid  # noqa: E402
 import voice  # noqa: E402
 
 pieces = {}
@@ -50,7 +51,7 @@ for row in rows:
                 reply = call.flow.handle(line)                  # the reply rules only; None would mean "ask the language model": skipped
                 if reply is None:
                     continue
-                for piece in voice.split_sentences(reply):
+                for piece in voice.split_sentences(unsaid.clean(reply)):
                     pieces[piece] = pieces.get(piece, 0) + 1
         except Exception:
             continue                                            # one odd call never stops the others

@@ -297,5 +297,30 @@ check("a number handed out once is not handed out again", campaigns.next_contact
 check("the calling-list pages are limited to this computer", all("_this_pc_only(request)" in server_text.split(route, 1)[-1][:500]
       for route in ("def campaigns_page", "def api_campaigns", "def api_campaign_template", "def api_campaign_export", "def api_campaign_upload", "def api_campaign_block")))
 
+# 12. self-learning from finished calls: never from names or numbers, never anything that ends a call, never a wrong pairing seen in real calls
+os.environ["LEARNED_PATH"] = os.path.join(tempfile.mkdtemp(), "learned.json")
+import learner  # noqa: E402
+
+learner.PATH = os.environ["LEARNED_PATH"]
+for first, again, wrong in (("Teen lakh ka loan chahiye", "loan chahiye teen lakh ka", "busy_callback"), ("Company ke shares kitne ke hain", "company ka interest kitna hai", "interest_rate")):
+    lines = [("caller", first), ("agent", flow.UNSURE), ("caller", again), ("agent", __import__("replybank").entry(wrong)["reply"])]
+    got = learner.learn([("c1", lines, ""), ("c2", lines, "")])
+    check(f"self-learning refuses a wrong pairing: {first}", not got["added"], got)
+check("self-learning never uses names or numbers", not learner.teachable("mera naam asha hai", {"asha"}) and not learner.teachable("mera number 98765 hai"))
+check("what is learned stays on this computer", "knowledge/learned.json" in open(".gitignore", encoding="utf-8").read())
+
+# 13. she notes details in the background but does not say so (all four languages); an honest "is this saved?" answer stays
+import unsaid  # noqa: E402
+
+for said, want in (("जी, 200000 रुपये, नोट कर लिया। लोन किस ज़रूरत के लिए ले रहे हैं आप?", "जी, 200000 रुपये। लोन किस ज़रूरत के लिए ले रहे हैं आप?"), ("जी, व्हीकल लोन नोट कर लिया।", "जी, व्हीकल लोन।"),
+                   ("आपका लोन नंबर बता दीजिए, मैं नोट कर लेती हूँ।", "आपका लोन नंबर बता दीजिए।"), ("Noted, 500000 rupees.", "500000 rupees.")):
+    check(f"'noted' is not spoken: {said[:40]}", unsaid.clean(said) == want, unsaid.clean(said))
+every = list(ask.all_lines()) + collection.all_lines() + [e["reply"] for e in json.load(open("knowledge/reply_bank.json", encoding="utf-8"))["entries"]]
+left = [unsaid.clean(t) for t in every if __import__("re").search("नोट(?![िस])", unsaid.clean(t)) and not any(k in t for k in unsaid.KEEP)]
+check("no spoken line still says 'noted'", not left, left[:3])
+check("no line is left as half a sentence", not any(unsaid.clean(t).rstrip().endswith(",") for t in every))
+check("the honest answer about saving the conversation is kept", "सेव की जाती है" in unsaid.clean("जी, आपकी बातचीत की जानकारी नोट और सेव की जाती है ताकि हमारी टीम सही फ़ॉलो-अप कर सके।"))
+check("speech goes through the filter", "self._without_heard(unsaid.clean(text))" in open("server.py", encoding="utf-8").read())
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
