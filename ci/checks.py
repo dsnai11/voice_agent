@@ -322,5 +322,15 @@ check("no line is left as half a sentence", not any(unsaid.clean(t).rstrip().end
 check("the honest answer about saving the conversation is kept", "सेव की जाती है" in unsaid.clean("जी, आपकी बातचीत की जानकारी नोट और सेव की जाती है ताकि हमारी टीम सही फ़ॉलो-अप कर सके।"))
 check("speech goes through the filter", "self._without_heard(unsaid.clean(text))" in open("server.py", encoding="utf-8").read())
 
+# 14. a correction about the running loan said in the same breath, and a worry about it asked together with it
+import ask  # noqa: E402
+
+fixed = ask.latest_running_word("Nahi loan nahi chal raha. Haan haan, mera ek loan chal raha hai jo tees hazaar ka hai.")
+check("the later word about the running loan counts", fixed == "Haan haan, mera ek loan chal raha hai jo tees hazaar ka hai.", fixed)
+for same in ("Nahi loan nahi chal raha.", "Haan ek loan chal raha hai.", "Nahi, abhi koi loan nahi chal raha. Mera business hai."):
+    check(f"one word about the running loan is left alone: {same[:30]}", ask.latest_running_word(same) == same)
+check("a worry about the running loan is seen", ask.running_loan_worry("Lekin mera abhi ek loan chal raha hai, kuch dikkat bhi na hogi."))
+check("a plain running loan is not a worry", not ask.running_loan_worry("Haan mera ek loan chal raha hai."))
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

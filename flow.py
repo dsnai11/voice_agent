@@ -727,6 +727,7 @@ class Flow:
         elif seen == self.lang:
             self._pending_lang = None
         inner = _lang.to_hinglish(raw, self.lang) if self.lang in ("gu", "mwr") else raw
+        inner = ask.latest_running_word(inner)                               # "nahi chal raha. haan haan, chal raha hai": the later word counts
         if self.lang == "en" and "?" not in inner and re.match(r"(?i)\s*(?:is|are|do|does|did|will|can|could|should|would|may|am|have|has)\b", inner):
             inner += "?"                                                       # an English question that starts with a verb
         self.note_first = ""
@@ -966,6 +967,19 @@ class Flow:
             if ask.wants_a_number(text):
                 self.paused = not self.done
                 return f"{ask.CONTACT_LINE} {ask.INVITE_LINE}"
+            # --- "ek loan chal raha hai, kuch dikkat to nahi hogi?": the loan is noted AND the worry is answered
+            if ask.running_loan_worry(text) and self.asked != "full_name" and not ask.not_running_statement(text):
+                self.v["existing_loans"] = "yes"
+                details = {"existing_loans": "yes"}
+                amount = parse_amount(text, minimum=100)
+                if amount and "existing_loan_amount" not in self.v:
+                    self.v["existing_loan_amount"] = details["existing_loan_amount"] = amount
+                self._save(details=details)
+                if self.done:
+                    return f"{ask.PROBLEM_LINE} {ask.INVITE_LINE}"
+                if "existing_loan_amount" not in self.v and "existing_loan_amount" not in self.skipped:
+                    self.asked = "existing_loan_amount"
+                return f"{ask.PROBLEM_LINE} {self._question(self.asked)}" if self.asked else f"{ask.PROBLEM_LINE} {ask.INVITE_LINE}"
             # --- "koi problem to nahi hogi na?"
             if ask.asks_any_problem(text):
                 self.paused = not self.done

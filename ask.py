@@ -732,6 +732,33 @@ MANY_RUNNING_LINE = "ठीक है जी, मैंने नोट कर �
 PROBLEM_LINE = "जी, इसमें कोई दिक्कत होगी या नहीं, ये आपकी पूरी जानकारी देखकर टीम बताएगी।"
 
 
+def latest_running_word(text: str) -> str:
+    """"Nahi, loan nahi chal raha. Haan haan, ek loan chal raha hai": two sentences about the running loan that disagree are a
+    correction, so the earlier one is dropped. Anything else comes back unchanged."""
+    import edits
+    parts = [p for p in re.split(r"(?<=[.?!।])\s+", text) if p.strip()]
+    said = []
+    for p in parts:
+        low = p.lower()
+        if re.search(edits._NOT_RUNNING, low) or not_running_statement(p):
+            said.append("no")
+        elif re.search(edits._RUNNING, low) and "?" not in p:
+            said.append("yes")
+        else:
+            said.append(None)
+    last = next((s for s in reversed(said) if s), None)
+    if not last or not any(s and s != last for s in said):
+        return text
+    return " ".join(p for p, s in zip(parts, said) if not s or s == last)
+
+
+def running_loan_worry(text: str) -> bool:
+    """"mera ek loan chal raha hai, kuch dikkat to nahi hogi": the running loan, and whether it is a problem."""
+    low = text.lower()
+    return _has(r"\b(?:loan|emi|kist)\b.{0,40}\bchal\s+(?:raha|rahi|rha|rhi)\b", low) \
+        and _has(r"\b(?:koi|kuch)\s+(?:problem|dikkat|pareshani|issue)\b.{0,25}\b(?:hogi|hoga|aayegi|aaegi)\b", low)
+
+
 def asks_any_problem(text: str) -> bool:
     """A bare "koi problem to nahi hogi na?" """
     low = text.lower().strip(" .!?")
