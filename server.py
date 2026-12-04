@@ -131,8 +131,12 @@ _LEARN_THREAD = ThreadPoolExecutor(max_workers=1, thread_name_prefix="learn")
 
 
 def _learn_from(calls: list) -> None:
-    """After a call: learn what is safe from it (learner.py). Never disturbs a call."""
+    """During and after every call: learn what is safe from it (learner.py). Never disturbs a call."""
     try:
+        for _, lines, name in calls:
+            new = learner.note_unanswered(lines, name)
+            if new:
+                print(f"noted for review: {new} sentence(s) she could not answer", flush=True)
         for said, answer in learner.learn(calls)["added"]:
             print(f"learned from a call: a new way of asking the '{answer}' question", flush=True)
     except Exception as e:
@@ -758,6 +762,12 @@ class CallSession:
         _LEARN_THREAD.submit(_learn_from, [(self.call_id, lines, record.get("full_name", ""))])      # not waited for
         return {"enquiry": enquiry, "ticket": info}
 
+    def _learn_now(self) -> None:
+        lines = [("agent" if r == "agent" else "caller", t) for r, t in self.transcript]
+        flow = getattr(self.call, "flow", None)
+        name = (getattr(flow, "v", None) or {}).get("full_name", "")
+        _LEARN_THREAD.submit(_learn_from, [(self.call_id, lines, name)])        # not waited for
+
     def call_lang(self) -> str:
         fl = getattr(self.call, "flow", None)
         return getattr(fl, "lang", "hi") or "hi"
@@ -1165,6 +1175,7 @@ class CallSession:
         for reply in spoken[:-1]:
             await self.speak(reply, end_turn=False)
         await self.speak(spoken[-1], end_turn=not self.call.finished)
+        self._learn_now()                                                       # every turn of every kind of call, in the background
         if self.reply_held:                       # nothing was said: this turn is still going on
             self.reply_held = False
             return

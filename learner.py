@@ -132,6 +132,47 @@ def learn(calls: list) -> dict:
         return {"added": added, "seen": seen}
 
 
+# what she could not answer, in any kind of call: kept on this PC for the owner to approve answers for. Never used by itself.
+OPEN_PATH = os.environ.get("UNANSWERED_PATH") or os.path.join(os.path.dirname(PATH), "unanswered.json")
+NO_ANSWER = FAILED + ("इसकी सही जानकारी हमारी टीम",)
+
+
+def note_unanswered(lines: list, name: str = "") -> int:
+    """Adds the caller's sentences that got no real answer (names, numbers and amounts left out). Returns how many were new."""
+    if not ON:
+        return 0
+    names = set(key(name or "").split())
+    failed, said = [], None
+    for who, words in lines:
+        if who == "caller":
+            said = words
+        elif said and any(f in words for f in NO_ANSWER):
+            if teachable(said, names):
+                failed.append(said)
+            said = None
+    if not failed:
+        return 0
+    with _lock:
+        try:
+            with open(OPEN_PATH, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {"unanswered": []}
+        known = {e["key"] for e in data["unanswered"]}
+        new = 0
+        for text in failed:
+            if key(text) not in known:
+                data["unanswered"].append({"key": key(text), "said": text[:160]})
+                known.add(key(text))
+                new += 1
+        if new:
+            os.makedirs(os.path.dirname(OPEN_PATH), exist_ok=True)
+            with open(OPEN_PATH + ".writing", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(OPEN_PATH + ".writing", OPEN_PATH)
+        return new
+
+
 def calls_from(xlsx: str, newest: int = 0) -> list:
     """The saved calls of the company data file, as learn() wants them."""
     import openpyxl

@@ -332,5 +332,15 @@ for same in ("Nahi loan nahi chal raha.", "Haan ek loan chal raha hai.", "Nahi, 
 check("a worry about the running loan is seen", ask.running_loan_worry("Lekin mera abhi ek loan chal raha hai, kuch dikkat bhi na hogi."))
 check("a plain running loan is not a worry", not ask.running_loan_worry("Haan mera ek loan chal raha hai."))
 
+# 15. every turn of every call is looked at; unanswered sentences are kept for the owner, without names or numbers
+import tempfile  # noqa: E402
+import learner  # noqa: E402
+
+learner.OPEN_PATH = os.path.join(tempfile.mkdtemp(), "unanswered.json")
+talk = [("agent", "नमस्ते"), ("caller", "gaadi ka beema kaise hoga"), ("agent", "जी, इसकी सही जानकारी हमारी टीम आपको देगी।")]
+check("an unanswered sentence is kept once", learner.note_unanswered(talk) == 1 and learner.note_unanswered(talk) == 0)
+check("a sentence with a number is not kept", learner.note_unanswered([("caller", "mera 5000 wala hisab"), ("agent", "समझ नहीं आया")]) == 0)
+check("the server learns during the call", "self._learn_now()" in open("server.py", encoding="utf-8").read())
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
