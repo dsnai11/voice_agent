@@ -105,6 +105,12 @@ def lines(c: dict) -> dict:
         "ask_callback": "कोई बात नहीं जी। मैं आपको किस समय कॉल करवाऊँ?",
         "callback_noted": "ठीक है जी, टीम आपको उसी समय कॉल करेगी।",
         "dispute_noted": "जी, मैंने आपकी बात नोट कर ली है। टीम आपका अकाउंट चेक करके आपसे संपर्क करेगी।",
+        "restructure": f"जी, लोन री-स्ट्रक्चर करने या अवधि बढ़ाने के लिए अकाउंट की पात्रता देखनी होती है। {TEAM_CALL}",
+        "calls_complaint": f"बार-बार कॉल आने के लिए माफ़ी चाहती हूँ। आपकी शिकायत टीम तक पहुँचाऊँगी। {TEAM_CALL}",
+        "agent_ask": "जी, इस असुविधा के लिए माफ़ी चाहती हूँ। आपने किसे और किस तारीख़ को कैश दिया था?",
+        "agent_done": f"ठीक है जी, आपकी शिकायत टीम तक पहुँचाऊँगी। {TEAM_CALL}",
+        "new_mandate": f"जी, नया बैंक मैंडेट अपडेट करवाने के लिए टीम प्रोसेस बताएगी। {TEAM_CALL}",
+        "part_payment": f"जी, आधी या कुछ रकम के बारे में मैं यहाँ तय नहीं कर सकती। {TEAM_CALL}",
         "stop_noted": "ठीक है जी, मैंने आपकी बात नोट कर ली है। आपको हुई परेशानी के लिए माफ़ी चाहती हूँ।",
         "team_followup": "ठीक है जी, हमारी टीम आपसे बात करेगी।",
     }
@@ -114,6 +120,14 @@ def _has(text: str, pattern: str) -> bool:
     return re.search(pattern, text) is not None
 
 
+TEAM_CALL = "हमारी कलेक्शंस टीम आपसे आगे बात करने के लिए कॉल करेगी।"
+NEVER_TOOK = r"(koi )?loan (liya )?(hi )?(nahi|nahin|nai) (liya|hai)|loan liya hi (nahi|nahin|nai)|galat loan|fake loan"
+MANY_CALLS = r"\b(\d+|do|teen|char|chaar|paanch|kai) baar (call|phone|fon)|baar baar (call|phone|fon)|(mera )?number band kar"
+RESTRUCTURE = r"moratorium|restructur|re structur|(emi|kist)[^?]{0,15}(chhoti|choti|kam) kar|tenure badha"
+AGENT_CASH = r"(recovery|agent|executive|ladke|ladka|aadmi)[^?]{0,40}(cash|paise|paisa|nakad)[^?]{0,60}(raseed|rasid|receipt)[^?]{0,15}(nahi|nahin|nai)"
+NEW_BANK = r"(purana )?(bank|khata|account)[^?]{0,20}band ho|(nayi|naye|naya|new|dusr[ei]|doosr[ei]) (bank|account|khate|khata)[^?]{0,30}(emi|kist|katwa|katva|kat)"
+PART_PAY = r"(sirf|abhi)[^?]{0,20}\b\d{3,}\b[^?]{0,40}(jama kar d|de d|bhar d)(u|oo)n?\b"
+OTHER_PERSON = r"\b(main|mai)\b[^?]{0,12}\b(unka|unki|uska|uski|inka|inki)\s+(bhai|beta|beti|papa|pati|patni|wife|dost)\b|guarantor|co ?applicant"
 WRONG = r"wrong number|galat number|rong number|गलत नंबर|ग़लत नंबर"
 STOP = r"(call|phone|fon|कॉल|फोन|फ़ोन)\s*(mat|na |nahi|मत|न )|mat karo call|band karo call|pareshan mat|परेशान मत"
 DISPUTE = r"loan (hi )?(nahi|nahin) liya|maine koi loan|galat amount|amount galat|galat hai|fraud|fraad|लोन नहीं लिया|ग़लत है|गलत है"
@@ -304,6 +318,21 @@ class CollectionCall:
 
     def _always(self, t: str, raw: str):
         """Things that matter at any point of the call."""
+        if self.stage != "identity" and _has(t, OTHER_PERSON):          # not the borrower after all: no more is said about the loan
+            return self._end("wrong_person", "wrong_person", raw)
+        if self.stage != "identity":
+            if _has(t, NEVER_TOOK):
+                return self._end("dispute_noted", "dispute", raw)
+            if _has(t, AGENT_CASH):
+                return self._go("agent_detail", "agent_ask", raw)
+            if _has(t, MANY_CALLS):
+                return self._end("calls_complaint", "stop_calling", raw)
+            if _has(t, RESTRUCTURE):
+                return self._end("restructure", "team_followup", raw)
+            if _has(t, NEW_BANK):
+                return self._end("new_mandate", "team_followup", raw)
+            if _has(t, PART_PAY):
+                return self._end("part_payment", "team_followup", raw)
         if _has(t, CALL_HOURS):
             return self._go("callback", "call_hours", raw)
         if _has(t, STOP):
@@ -313,6 +342,9 @@ class CollectionCall:
         return None
 
     # --- stages
+    def _agent_detail(self, t, raw):
+        return self._end("agent_done", "complaint", raw)
+
     def _identity(self, t, raw):
         name = self.customer["name_en"].lower()
         if _has(t, WRONG):

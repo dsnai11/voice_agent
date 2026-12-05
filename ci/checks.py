@@ -370,5 +370,15 @@ for said, key_ in (("Abhi fasal nahi biki hai", "hardship_ask"), ("Dukaan mein k
     out = c.reply(said)
     check(f"collection: {said}", c.say[key_].split("।")[0] in out, out)
 
+# 19. collection: disputes, repeat calls, restructuring, cash without receipt, new bank, part payment, a relative
+for said, key_ in (("Maine kabhi koi loan liya hi nahi hai", "dispute_noted"), ("din mein 4 baar call aa chuka hai, mera number band karo", "calls_complaint"),
+                   ("mujhe 3 mahine ka moratorium de do", "restructure"), ("recovery boy ko cash diya tha, usne raseed nahi di", "agent_ask"),
+                   ("Mera purana bank account band ho gaya hai", "new_mandate"), ("abhi sirf 4000 hain, kya main itna jama kar doon", "part_payment"),
+                   ("Main unka bhai bol raha hoon", "wrong_person")):
+    c = collection.CollectionCall(collection.customer("ram"))
+    c.reply("haan bol raha hoon")
+    out = c.reply(said)
+    check(f"collection: {said[:40]}", out == c.say[key_], out)
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
