@@ -123,6 +123,8 @@ DEBIT = r"(nahi|nahin)\s*(kat|kate|kata)\b|(kat|kate)\s*(nahi|nahin)|(kati|kata|
 FUTURE = r"dung[aie]|doonga|denge|karung[aie]|karoong[aie]|karenge|kar dega|bharung[aie]|bhar d(u|oo)ng|de d(u|oo)ng|hojaega|ho jaega|ho jayega|करूँगा|करूंगा|दूँगा|दूंगा|देंगे|करेंगे|भर दूं|भर दूँ|हो जाएगा"
 DATE = r"\bkal\b|\baaj\b|parso|tarik|taarik|tareekh|salary (aate|aane|ke baad)|hafte|week|mahine|month|somvaar|somwar|mangal|budh|guru|shukr|shanivar|ravivar|monday|tuesday|wednesday|thursday|friday|saturday|sunday|din (me|mein|baad)|january|february|march|april|may\b|june|july|august|september|october|november|december|\d+\s*(tak|ko|date)|कल|आज|परसों|तारीख|तारीख़|हफ्ते|महीने|नवंबर|दिसंबर"
 PAID = r"\bmaine\s+(?:to\s+|toh\s+)?bhar\s*(?:ti|di|dii)\s+(?:thi|tha)\b|\bbharti\s+thi\b|\b(de|bhar|jama kar|pay kar)\s*chuk(a|i|e)\b|\bpehle hi (de|bhar|jama)\b|(phone ?pe|phonepe|google ?pay|gpay|paytm|upi|net ?banking|online|cash|cheque|branch|app)[^.?!]{0,25}(kiya tha|kar diya|kar di |kar chuk|de diya|de di |bhej diya|bhej di|kiya hai)|(jama|bhar|pay|paid|payment|kist|emi|installment)[^.?!]{0,25}(kar d[iy]|kar chuk|ho gay|ho chuk|di thi|diya tha|bhar di|chuka)|already|kar di hai|kar diya hai|bhar di|bhar diya|jama kar di|de diya|de di |paid|जमा कर दी|जमा कर दिया|भर दी|भर दिया|जमा हो गई|कर चुका"
+# slow shop, unsold crop, idle vehicle: money trouble, unless a day to pay was said with it (then it is a promise)
+EXCUSE = r"(dukaan|dukan|shop|kaam|business|dhandh\w*)[^?]{0,20}\b(thanda|thandha|manda|mandi)\b|\b(fasal|fasl)\b[^?]{0,20}\b(nahi|nahin|nai)\b|(gaadi|gadi|truck|tractor)[^?]{0,20}\b(garage|garaj|khadi|kharab)\b|\bbh?aa?da\b[^?]{0,20}\b(nahi|nahin|nai)\b"
 HARD = r"business (band|thap|nahi chal)|dhandh\w* (band|thap|mand)|kaam (band|nahi chal)|haath tang|tangi\b|aarthik|financial (problem|issue|trouble)|nuksan|ghata\b|kamai (nahi|band)|income (nahi|band)|pais[ae]\s*(nahi|nahin|nai)|nahi hai pais|dikkat|problem|pareshani|naukri|job (chali|chhut)|bimaar|bimar|hospital|nuksaan|kaam band|tangi|पैसे नहीं|दिक्कत|परेशानी|बीमार|नौकरी"
 PENALTY = r"penalty|penlty|charge|late fee|jurmana|byaj|byaaj|पेनल्टी|चार्ज|जुर्माना|ब्याज"
 HOWPAY = r"kaise (jama|bhar|pay|de)|kahan (jama|bhar|pay|de)|kidhar jama|online|upi|phone ?pe|google ?pay|link bhej|कैसे जमा|कहाँ जमा|ऑनलाइन"
@@ -360,6 +362,8 @@ class CollectionCall:
             return self._go("date", "penalty_waiver", raw)
         if _has(t, NOC) or (_has(t, PAPERS) and _has(t, NOT_GOT)):
             return self._go("date", "noc_pending", raw)
+        if _has(t, r"\b(ladke|ladka|aadmi|admi|agent|executive)\b[^?]{0,15}\b(cash|nakad|naqad|paise|paisa)\b"):          # cash to a person: receipt first
+            return self._go("date", "pay_branch", raw)
         if _has(t, BRANCH) and _has(t, MAY_I) and not _has(t, FUTURE):
             return self._go("date", "pay_branch", raw)
         return None
@@ -458,7 +462,7 @@ class CollectionCall:
             return answer
         if _has(t, DEBIT):
             return self._go("debit_date", "debit_ask", raw)
-        if _has(t, HARD):
+        if _has(t, HARD) or (_has(t, EXCUSE) and not (_has(t, FUTURE) and _has(t, DATE))):
             return self._go("hard_date", "hardship_ask", raw)
         if _has(t, FUTURE):
             if _has(t, DATE) or said_when(t):

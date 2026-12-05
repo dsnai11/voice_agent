@@ -363,5 +363,12 @@ waiting = suggest.listing()
 check("a suggestion waits and nothing is learned yet", waiting and waiting[0]["answer"] == "why_call" and not os.path.exists(learner.PATH))
 check("approval teaches it", suggest.decide(waiting[0]["key"], True) and os.path.exists(learner.PATH) and not suggest.listing())
 
+# 18. rural and small-business excuses are heard as money trouble; cash to a person gets the receipt warning
+for said, key_ in (("Abhi fasal nahi biki hai", "hardship_ask"), ("Dukaan mein kaam thanda hai", "hardship_ask"), ("Gaadi garage mein khadi hai", "hardship_ask"), ("aapke ladke ko cash de dunga", "pay_branch")):
+    c = collection.CollectionCall(collection.customer("ram"))
+    c.reply("haan bol raha hoon")
+    out = c.reply(said)
+    check(f"collection: {said}", c.say[key_].split("।")[0] in out, out)
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)
