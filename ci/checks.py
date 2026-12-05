@@ -380,5 +380,13 @@ for said, key_ in (("Maine kabhi koi loan liya hi nahi hai", "dispute_noted"), (
     out = c.reply(said)
     check(f"collection: {said[:40]}", out == c.say[key_], out)
 
+# 20. collection: a date change is no promise, a government waiver is no payment; partner, audio and new number
+for said, key_ in (("meri EMI ki date 5 se badhakar 15 kar do", "date_change"), ("Sarkar ne loan maaf kar diya hai, main kyun bharun", "govt_waiver"),
+                   ("bhai ab apna hissa nahi de raha", "partner_issue"), ("aapki awaaz kat rahi hai", "audio_issue"), ("mera naya number note kar lo", "new_number")):
+    c = collection.CollectionCall(collection.customer("ram"))
+    c.reply("haan bol raha hoon")
+    out = c.reply(said)
+    check(f"collection: {said[:40]}", out == c.say[key_], out)
+
 print(f"checks passed: {sum(results)}/{len(results)}")
 sys.exit(0 if all(results) else 1)

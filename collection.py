@@ -110,6 +110,12 @@ def lines(c: dict) -> dict:
         "agent_ask": "जी, इस असुविधा के लिए माफ़ी चाहती हूँ। आपने किसे और किस तारीख़ को कैश दिया था?",
         "agent_done": f"ठीक है जी, आपकी शिकायत टीम तक पहुँचाऊँगी। {TEAM_CALL}",
         "new_mandate": f"जी, नया बैंक मैंडेट अपडेट करवाने के लिए टीम प्रोसेस बताएगी। {TEAM_CALL}",
+        "date_change": f"जी, किस्त की तारीख़ बदल सकती है या नहीं, ये मैं यहाँ तय नहीं कर सकती। {TEAM_CALL}",
+        "govt_waiver": f"जी, इसकी पुष्टि मैं नहीं कर सकती, टीम आपको सही जानकारी देगी। {TEAM_CALL}",
+        "partner_issue": f"जी, मैं समझ सकती हूँ। {TEAM_CALL}",
+        "audio_issue": f"माफ़ कीजिए जी, आपको बात करने में दिक्कत हो रही है। {TEAM_CALL}",
+        "new_number": "जी, अपना नया मोबाइल नंबर बता दीजिए।",
+        "new_number_done": f"ठीक है जी, जाँच के लिए {TEAM_CALL}",
         "part_payment": f"जी, आधी या कुछ रकम के बारे में मैं यहाँ तय नहीं कर सकती। {TEAM_CALL}",
         "stop_noted": "ठीक है जी, मैंने आपकी बात नोट कर ली है। आपको हुई परेशानी के लिए माफ़ी चाहती हूँ।",
         "team_followup": "ठीक है जी, हमारी टीम आपसे बात करेगी।",
@@ -127,6 +133,11 @@ RESTRUCTURE = r"moratorium|restructur|re structur|(emi|kist)[^?]{0,15}(chhoti|ch
 AGENT_CASH = r"(recovery|agent|executive|ladke|ladka|aadmi)[^?]{0,40}(cash|paise|paisa|nakad)[^?]{0,60}(raseed|rasid|receipt)[^?]{0,15}(nahi|nahin|nai)"
 NEW_BANK = r"(purana )?(bank|khata|account)[^?]{0,20}band ho|(nayi|naye|naya|new|dusr[ei]|doosr[ei]) (bank|account|khate|khata)[^?]{0,30}(emi|kist|katwa|katva|kat)"
 PART_PAY = r"(sirf|abhi)[^?]{0,20}\b\d{3,}\b[^?]{0,40}(jama kar d|de d|bhar d)(u|oo)n?\b"
+DATE_CHANGE = r"(emi|kist)[^?]{0,15}(date|tarikh|tareekh)[^?]{0,30}(badal|badha|change|kar d[eo])"
+GOVT_WAIVER = r"(sarkar|government|govt)[^?]{0,50}(maaf|waive)"
+PARTNER = r"(bhai|partner)[^?]{0,60}(hissa|share)[^?]{0,20}(nahi|nahin|nai)"
+AUDIO = r"(aa?waa?z)[^?]{0,15}(kat|cut|toot)|(hindi)[^?]{0,15}(kam|nahi|nahin) (samajh|aati)"
+NEW_NUMBER = r"(naya|new|dusra|doosra) (mobile )?(number|nambar)[^?]{0,30}(note|likh|le lo|save|call)"
 OTHER_PERSON = r"\b(main|mai)\b[^?]{0,12}\b(unka|unki|uska|uski|inka|inki)\s+(bhai|beta|beti|papa|pati|patni|wife|dost)\b|guarantor|co ?applicant"
 WRONG = r"wrong number|galat number|rong number|गलत नंबर|ग़लत नंबर"
 STOP = r"(call|phone|fon|कॉल|फोन|फ़ोन)\s*(mat|na |nahi|मत|न )|mat karo call|band karo call|pareshan mat|परेशान मत"
@@ -331,6 +342,16 @@ class CollectionCall:
                 return self._end("restructure", "team_followup", raw)
             if _has(t, NEW_BANK):
                 return self._end("new_mandate", "team_followup", raw)
+            if _has(t, DATE_CHANGE):                       # asking to move the due date is not a promise to pay
+                return self._end("date_change", "team_followup", raw)
+            if _has(t, GOVT_WAIVER):                       # "sarkar ne maaf kar diya" is not "I have paid"
+                return self._end("govt_waiver", "dispute", raw)
+            if _has(t, PARTNER):
+                return self._end("partner_issue", "team_followup", raw)
+            if _has(t, AUDIO):
+                return self._end("audio_issue", "team_followup", raw)
+            if _has(t, NEW_NUMBER):
+                return self._go("new_number", "new_number", raw)
             if _has(t, PART_PAY):
                 return self._end("part_payment", "team_followup", raw)
         if _has(t, CALL_HOURS):
@@ -342,6 +363,9 @@ class CollectionCall:
         return None
 
     # --- stages
+    def _new_number(self, t, raw):
+        return self._end("new_number_done", "team_followup", "new number said: " + raw)
+
     def _agent_detail(self, t, raw):
         return self._end("agent_done", "complaint", raw)
 
