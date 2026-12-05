@@ -16,7 +16,7 @@ import websockets
 
 sys.stdout.reconfigure(encoding="utf-8")
 APP = "ws://localhost:8000/ws/call"
-VOICE = "http://localhost:3900/v1/audio/speech"
+VOICE = "http://localhost:3901/v1/audio/speech"
 SAID = ["मेरा नाम अर्जुन शर्मा है", "मुझे पाँच लाख रुपये का पर्सनल लोन चाहिए"]
 
 
